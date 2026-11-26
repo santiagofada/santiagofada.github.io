@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Optimizer</title>
+<meta name="description" content="Herramienta de decisión para operaciones de depósito: dónde guardar cada producto, cómo agrupar los pedidos del día y dónde reponer, con su impacto simulado.">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%232456a4'/%3E%3Cg fill='none' stroke='white' stroke-width='2'%3E%3Crect x='7' y='7' width='18' height='18'/%3E%3Cpath d='M12 7v18M20 7v18'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 2v20M16 2v20" stroke="currentColor" stroke-width="1.8"/><path d="M5 12h3M11 12h5M19 12h3" stroke="var(--accent)" stroke-width="2.2"/></svg>
+      <span>Warehouse Optimizer</span>
+    </a>
+    <nav class="tabs" aria-label="Secciones">
+      <button data-view="ops"></button><button data-view="plan"></button><button data-view="data"></button>
+    </nav>
+    <div class="utils">
+      <button class="btn ghost sm" id="aboutBtn" data-t="about_btn"></button>
+      <button class="btn ghost sm cfg-btn" id="cfgBtn" type="button"></button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <p class="context" id="context"></p>
+  <section class="scenario" id="bar" aria-label="Escenario">
+    <span class="sc-title" data-t="l_scenario"></span>
+    <div class="sc wh"><span class="lbl" data-t="l_wh"></span><div class="tog" id="segWh"></div></div>
+    <div class="sc pol"><span class="lbl"><span data-t="l_policy"></span><button class="q" id="policyQ" type="button" aria-label="?">?</button></span><div class="tog" id="segPolicy"></div></div>
+    <div class="sc wait"><span class="lbl"><span data-t="l_wait"></span><button class="q" id="waitQ" type="button" aria-label="?">?</button></span><div class="tog" id="segWait"></div></div>
+    <div class="sc day"><span class="lbl" data-t="l_day"></span><select id="daySel" aria-label="Día"></select></div>
+  </section>
+
+  <!-- ================= OPERACIÓN ================= -->
+  <section class="view" id="view-ops">
+    <p class="lead-s" id="opsLead"></p>
+    <div id="barOps"></div>
+    <div class="ops-head">
+      <span class="sub" data-t="ops_invite"></span>
+      <div class="acts"><button class="btn sm" id="csvTrips"></button></div>
+    </div>
+    <div class="ops-grid">
+      <div class="floorbox">
+        <div class="floor-head"><span id="opsSelected"></span></div>
+        <svg id="opsFloor" class="floor" role="img"></svg>
+        <details class="how"><summary data-t="sim_h"></summary><p id="opsSim"></p><p id="opsPools"></p><p id="opsTripsHint"></p></details>
+      </div>
+      <div class="trips">
+        <div class="tablewrap scroll" id="tripList"></div>
+      </div>
+    </div>
+
+    <section class="panel restock" aria-label="Reposiciones">
+      <div class="sec-h"><h2 data-t="ops_restock_h"></h2><span class="sub" id="restockSummary"></span><div class="acts"><button class="btn sm" id="csvRestock"></button></div></div>
+      <div class="rs-tools">
+        <span class="lbl" data-t="f_new"></span>
+        <div class="f sku"><label class="lbl" for="skuInput" data-t="f_product"></label><input id="skuInput" inputmode="numeric" autocomplete="off"><div class="matches" id="skuMatches"></div></div>
+        <div class="f"><label class="lbl" for="qtyInput" data-t="f_qty"></label><input id="qtyInput" type="number" min="1" max="255" value="20"></div>
+        <button class="q" id="skuQ" type="button" aria-label="?">?</button>
+        <button class="btn text sm" id="skuRandom" type="button" data-t="f_random"></button>
+      </div>
+      <div id="reco"></div>
+      <div class="tablewrap scroll"><table class="data ops" id="restockTable"></table></div>
+      <details class="how"><summary data-t="rule_h"></summary><p id="restockRule"></p><p id="restockNote"></p></details>
+    </section>
+  </section>
+
+  <!-- ================= PLANIFICACIÓN ================= -->
+  <section class="view" id="view-plan">
+    <div class="vhead"><h1 data-t="plan_title"></h1><span class="sub" data-t="plan_sub"></span></div>
+    <div id="barPlan"></div>
+    <div class="plan-grid">
+      <section class="floorbox" aria-label="Plano">
+        <div class="floor-head"><b id="mapTitle"></b><div class="tripnav" id="tripPill"><span id="tripText"></span><button id="tripPrev" aria-label="previous">&#8249;</button><button id="tripNext" aria-label="next">&#8250;</button></div></div>
+        <svg id="floor" class="floor" role="img"></svg>
+        <div class="tipbox" id="bayTip"></div>
+        <div class="legend-row"><div class="legend" id="legend"></div><div class="layers" id="layers"></div></div>
+        <div class="weekbar">
+          <button class="play" id="play" aria-label="play"><svg width="14" height="14" viewBox="0 0 14 14" id="playIcon"><path d="M3 2l9 5-9 5z" fill="currentColor"/></svg></button>
+          <input type="range" id="week" min="1" max="10" step="1" value="10" aria-label="Semana">
+          <div class="wk" id="weekLabel"></div>
+        </div>
+      </section>
+      <aside id="kpis" aria-label="Comparación"></aside>
+    </div>
+    <div class="charts">
+      <section class="panel" aria-label="Evolución">
+        <h3 data-t="evo_title"></h3><p class="sub" data-t="evo_sub"></p>
+        <div class="legend" id="evoLegend" style="margin-bottom:6px"></div>
+        <div class="chart" id="evoChart"></div>
+        <details class="tbl" id="evoTable"><summary data-t="table"></summary></details>
+      </section>
+      <section class="panel" aria-label="Espera vs. caminata">
+        <h3 data-t="trade_title"></h3><p class="sub" data-t="trade_sub"></p>
+        <div class="legend" id="tradeLegend" style="margin-bottom:6px"></div>
+        <div class="chart" id="tradeChart"></div>
+        <details class="tbl" id="tradeTable"><summary data-t="table"></summary></details>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= DATOS ================= -->
+  <section class="view" id="view-data">
+    <div class="vhead"><h1 data-t="data_title"></h1><span class="sub" id="dataPeriod"></span></div>
+    <p class="lead-s" data-t="data_lead"></p>
+    <div id="barData"></div>
+    <div class="data-grid">
+      <section class="panel"><div class="sec-h"><h3 data-t="src_h"></h3></div><div class="tablewrap" id="sources"></div></section>
+      <section class="panel"><div class="sec-h"><h3 data-t="q_h"></h3></div><div id="facts"></div></section>
+    </div>
+    <div class="insights" id="insights"></div>
+  </section>
+
+  <footer class="foot"><p id="foot"></p></footer>
+</div>
+
+<dialog id="about">
+  <div class="dlg about">
+    <div class="dlg-h"><h2 data-t="about_title"></h2><button class="btn sm" id="aboutClose" data-t="close"></button></div>
+    <p class="lead" data-t="about_lead"></p>
+    <h4 data-t="solve_h"></h4><ul id="solveList"></ul>
+    <h4 data-t="need_h"></h4><p data-t="need_p"></p>
+    <h4 data-t="not_h"></h4><p data-t="not_p"></p>
+    <h4 data-t="else_h"></h4><p data-t="else_p"></p>
+    <details class="how"><summary data-t="m_h"></summary>
+      <div class="cols">
+        <div><h3 data-t="c1h"></h3><p data-t="c1p"></p></div>
+        <div><h3 data-t="c2h"></h3><p data-t="c2p"></p></div>
+        <div><h3 data-t="c3h"></h3><p data-t="c3p"></p></div>
+        <div><h3 data-t="c4h"></h3><p data-t="c4p"></p></div>
+      </div>
+    </details>
+    <details class="how"><summary data-t="arch_h"></summary>
+      <div class="arch" style="margin-top:8px"><div><b data-t="arch1h"></b><span data-t="arch1p"></span></div><div><b data-t="arch2h"></b><span data-t="arch2p"></span></div><div><b data-t="arch3h"></b><span data-t="arch3p"></span></div></div>
+    </details>
+    <h4 data-t="data_h"></h4><p id="dataNote"></p>
+  </div>
+</dialog>
+
+<script src="base.js"></script>
+<script src="engine.js"></script>
+<script src="wh-index.js"></script>
+<script src="wh-medium.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

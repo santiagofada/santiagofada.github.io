@@ -1,0 +1,1 @@
+window.WH_INDEX = {"warehouses":[{"id":"medium","label":{"es":"Mediano","en":"Mid-size"},"n_aisles":8,"n_locations":7680,"file":"wh-medium.js"},{"id":"big","label":{"es":"Grande","en":"Large"},"n_aisles":16,"n_locations":27648,"file":"wh-big.js"}],"default":"medium"};

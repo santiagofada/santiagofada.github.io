@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Margin Radar</title>
+<meta name="description" content="Inteligencia de rentabilidad por producto: detecta oportunidades cuantificadas en pesos, explica la economía de cada venta por canal, simula decisiones de precio y costos y planifica la fabricación.">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%238b1e2d'/%3E%3Cg fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 16l6-6'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.4' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 12l5.5-5.5" stroke="var(--accent)" stroke-width="2.2"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+      <span>Margin Radar<small id="brandSub"></small></span>
+    </a>
+    <nav class="tabs" aria-label="Secciones"><button data-view="radar"></button><button data-view="catalog"></button><button data-view="plan"></button></nav>
+    <div class="utils">
+      <button class="btn ghost sm" id="assumeBtn"><span data-t="assume_btn"></span></button>
+      <button class="btn ghost sm" id="aboutBtn"><span data-t="about_btn"></span></button>
+      <button class="btn ghost sm cfg-btn" id="cfgBtn" type="button"></button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <p class="context" id="context"></p>
+  <!-- ================= RADAR ================= -->
+  <section class="view" id="view-radar">
+    <div class="radar-head">
+      <div>
+        <div class="eyebrow" id="rEyebrow"></div>
+        <h1 id="rTitle"></h1>
+        <p class="def" id="rDef"></p>
+        <div class="book" id="rBook"></div>
+        <div class="flags hidden" id="rFlags"></div>
+      </div>
+      <div class="ctx"><div class="ledger" id="rTiles"></div></div>
+    </div>
+    <section class="filters" aria-label="Filtros">
+      <div class="grp"><span class="lbl" data-t="f_rule"></span><div class="chips" id="chipsRule"></div></div>
+      <div class="grp"><span class="lbl" data-t="f_line"></span><div class="chips" id="chipsLine"></div></div>
+      <div class="acts"><button class="btn sm" id="csvOpps"><svg class="ic"><use href="#i-dl"/></svg><span data-t="csv_opps"></span></button></div>
+    </section>
+    <div class="ops" id="ops"></div>
+  </section>
+
+  <!-- ================= CATÁLOGO ================= -->
+  <section class="view" id="view-catalog">
+    <div class="vhead"><h1 data-t="c_title"></h1><span class="sub" data-t="c_sub"></span></div>
+    <section class="panel mapcard" aria-label="Mapa">
+      <div class="head"><div class="tog sm" id="segPersp"></div><span class="small dim" id="perspDesc"></span><span class="spacer"></span><div class="chips" id="chipsLine2"></div></div>
+      <div class="map" id="map"><div class="tip" id="mapTip"></div></div>
+      <div class="legend" id="mapLegend" style="margin-top:8px"></div>
+    </section>
+    <div class="ptools">
+      <input type="search" id="search" autocomplete="off">
+      <span class="lbl" data-t="sort_by"></span><div class="tog sm" id="segSort"></div>
+      <span class="spacer"></span>
+      <button class="btn sm" id="csvCatalog"><svg class="ic"><use href="#i-dl"/></svg><span data-t="csv_catalog"></span></button>
+    </div>
+    <div class="pgrid" id="pgrid"></div>
+  </section>
+
+  <!-- ================= FABRICACIÓN ================= -->
+  <section class="view" id="view-plan">
+    <div class="vhead"><h1 data-t="p_title"></h1></div>
+    <p class="lead-s" id="pLead"></p>
+    <section class="planbar" aria-label="Parámetros">
+      <span class="sc-title" data-t="l_scenario"></span>
+      <div class="grp"><span class="lbl" data-t="p_horizon"></span><div class="tog sm" id="segH"></div></div>
+      <div class="grp"><span class="lbl" data-t="p_service"></span><div class="tog sm" id="segSL"></div></div>
+      <div class="grp"><span class="lbl" data-t="p_printers"></span><div class="row"><input type="number" id="inPrinters" min="1" max="20" step="1"></div></div>
+      <div class="grp"><span class="lbl" data-t="p_hours"></span><div class="row"><input type="number" id="inHpd" min="1" max="24" step="1"></div></div>
+      <div class="grp"><span class="lbl" data-t="p_avail"></span><div class="row"><input type="range" id="inAvail" min="50" max="100" step="5" style="width:110px"><span class="small dim num" id="availVal"></span></div></div>
+      <div class="grp"><span class="lbl">&nbsp;</span><div class="swrow"><button class="switch" id="swIncoming" aria-label="incoming"><i></i></button><span data-t="p_incoming"></span></div></div>
+    </section>
+    <div class="tiles5 hidden" id="pTiles"></div>
+    <section class="cap" aria-label="Capacidad">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b id="capTitle"></b><span class="small dim" id="capNote"></span></div>
+      <div class="meter"><i id="capBar"></i></div>
+    </section>
+    <section class="panel" aria-label="Cola">
+      <div class="sec-h"><h2 data-t="p_title"></h2><div class="acts"><button class="btn sm" id="csvPlan"><svg class="ic"><use href="#i-dl"/></svg><span data-t="csv_plan"></span></button></div></div>
+      <p class="small dim" data-t="p_invite" style="margin-bottom:6px"></p>
+      <div class="tablewrap"><table class="data plan pick" id="planTable"></table></div>
+      <details class="how"><summary data-t="how_h"></summary><p data-t="p_note"></p></details>
+    </section>
+    <section class="panel" aria-label="Materiales">
+      <div class="sec-h"><h2 data-t="p_mat"></h2><span class="sub" data-t="p_mat_s"></span><div class="acts"><button class="btn sm" id="csvMat"><svg class="ic"><use href="#i-dl"/></svg><span data-t="csv_mat"></span></button></div></div>
+      <div class="mats" id="mats"></div>
+    </section>
+  </section>
+
+  <footer class="foot"><p id="foot"></p></footer>
+</div>
+
+<dialog id="sheet" class="sheet" aria-label="Ficha de producto"><div class="sheet-body dlg" id="sheetBody"></div></dialog>
+
+<dialog id="assume">
+  <div class="dlg">
+    <div class="dlg-h"><h2 data-t="as_title"></h2><button class="btn sm" id="asReset" data-t="reset"></button><button class="btn sm" id="asClose" data-t="close"></button></div>
+    <p data-t="as_lead"></p>
+    <div class="asgrid" id="asGrid"></div>
+  </div>
+</dialog>
+
+<dialog id="about">
+  <div class="dlg">
+    <div class="dlg-h"><h2 data-t="about_title"></h2><button class="btn sm" id="aboutClose" data-t="close"></button></div>
+    <p class="lead" data-t="about_lead"></p>
+    <h4 data-t="solve_h"></h4><ul id="solveList"></ul>
+    <h4 data-t="need_h"></h4><p data-t="need_p"></p>
+    <h4 data-t="not_h"></h4><p data-t="not_p"></p>
+    <details class="how"><summary data-t="m_h"></summary>
+      <div class="cols">
+        <div><h3 data-t="c1h"></h3><p data-t="c1p"></p></div>
+        <div><h3 data-t="c2h"></h3><p data-t="c2p"></p></div>
+        <div><h3 data-t="c3h"></h3><p data-t="c3p"></p></div>
+        <div><h3 data-t="c4h"></h3><p data-t="c4p"></p></div>
+      </div>
+      <ul id="methodList"></ul>
+    </details>
+    <details class="how"><summary data-t="arch_h"></summary>
+      <div class="arch" style="margin-top:8px"><div><b data-t="arch1h"></b><span data-t="arch1p"></span></div><div><b data-t="arch2h"></b><span data-t="arch2p"></span></div><div><b data-t="arch3h"></b><span data-t="arch3p"></span></div></div>
+    </details>
+    <h4 data-t="data_h"></h4><p id="dataNote"></p>
+  </div>
+</dialog>
+
+<script src="base.js"></script>
+<script src="engine.js"></script>
+<script src="illustrations.js"></script>
+<script src="data/mr-meta.js"></script>
+<script src="data/mr-products.js"></script>
+<script src="data/mr-sales.js"></script>
+<script src="data/mr-stock.js"></script>
+<script src="data/mr-ops.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
