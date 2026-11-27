@@ -17,9 +17,10 @@
               assume: {}, unfolded: {} };
   (function fromUrl() {
     const q = new URLSearchParams(location.search);
-    if (q.get("lang") === "en") S.lang = "en";
+    const pref = k => { try { return localStorage.getItem("sf-portfolio-"+k); } catch (_) { return null; } };
+    S.lang = (q.get("lang") || pref("lang")) === "en" ? "en" : "es";
     if (["radar", "catalog", "plan"].includes(q.get("view"))) S.view = q.get("view");
-    if (q.get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+    document.documentElement.dataset.theme = (q.get("theme") || pref("theme")) === "dark" ? "dark" : "light";
     if (RULES.includes(q.get("rule"))) S.rule = q.get("rule");
     if (["auto", "desk"].includes(q.get("line"))) S.line = q.get("line");
     if (PERSPS.includes(q.get("persp"))) S.persp = q.get("persp");
@@ -29,6 +30,9 @@
     const pl = (q.get("plan") || "").split(":");
     if (pl.length === 6) { const H = +pl[0], sl = +pl[1], pr = +pl[2], hpd = +pl[3], av = +pl[4]; if ([7, 14, 28].includes(H)) S.plan.H = H; if ([0.8, 0.9, 0.95].includes(sl)) S.plan.sl = sl; if (pr >= 1 && pr <= 20) S.plan.printers = pr; if (hpd >= 1 && hpd <= 24) S.plan.hpd = hpd; if (av >= 0.5 && av <= 1) S.plan.avail = av; S.plan.incoming = pl[5] !== "0"; }
     (q.get("a") || "").split(",").forEach(tok => { const m = tok.match(/^([a-z_]+):(-?\d*\.?\d+)$/); if (!m || !ASSUME_KEYS.includes(m[1])) return; S.assume[m[1]] = m[1] === "labor" ? +m[2] === 1 : +m[2]; });
+    if(S.product && q.get("sim")) {
+      try { const parsed=JSON.parse(q.get("sim")); if(parsed && typeof parsed==="object" && !Array.isArray(parsed)) S.sim=parsed; } catch (_) {}
+    }
     S.about = q.get("about") === "1";
   })();
   function syncUrl() {
@@ -37,7 +41,10 @@
     if (S.view === "radar") { if (S.rule !== "all") q.set("rule", S.rule); if (S.line !== "all") q.set("line", S.line); }
     if (S.view === "catalog") { q.set("persp", S.persp); if (S.sort !== "total") q.set("sort", S.sort); if (S.line !== "all") q.set("line", S.line); if (S.q) q.set("q", S.q); }
     if (S.view === "plan") q.set("plan", [S.plan.H, S.plan.sl, S.plan.printers, S.plan.hpd, S.plan.avail, S.plan.incoming ? 1 : 0].join(":"));
-    if (S.product && $("sheet").open) q.set("product", S.product);
+    if (S.product && $("sheet").open) {
+      q.set("product",S.product);
+      if(sim) q.set("sim",JSON.stringify({...sim,sheetCh}));
+    }
     const a = Object.keys(S.assume).map(k => k + ":" + (k === "labor" ? (S.assume[k] ? 1 : 0) : S.assume[k]));
     if (a.length) q.set("a", a.join(","));
     if (document.documentElement.dataset.theme) q.set("theme", document.documentElement.dataset.theme);
@@ -77,6 +84,9 @@
     $("ctxAbout").onclick = () => $("about").showModal();
     $("solveList").innerHTML = T.solve_items.map(x => `<li>${x}</li>`).join("");
     $("rDef").innerHTML = T.def_margin;
+    $("metricsTitle").textContent = S.lang === "en" ? "Business indicators" : "Indicadores del negocio";
+    $("resultsTitle").textContent = S.lang === "en" ? "Opportunities to review" : "Oportunidades para revisar";
+    $("search").setAttribute("aria-label", T.search);
   }
 
   /* ------------------------------------------------------------ cálculo */
@@ -140,8 +150,10 @@
   function renderRadar() {
     $("rEyebrow").textContent = T.r_eyebrow(fmtDMY(META.ref_date));
     const list = O.list.filter(o => (S.rule === "all" || o.rule === S.rule) && (S.line === "all" || o.m.prod.line === S.line));
-    $("rTitle").textContent = T.r_title(O.list.length, SUM.products);
-    $("rBook").innerHTML = [["est", SUM.estimated], ["obs", SUM.observed], ["cap", SUM.capital]].map(([k, v]) => `<span class="amt">${fmtMoney(v)}</span><span class="k">${T["book_" + k]}<small>${T["book_" + k + "_s"]}</small></span>`).join("");
+    $("rTitle").textContent = S.lang === "en" ? "Opportunity radar" : "Radar de oportunidades";
+    $("opCounts").innerHTML = [[O.list.length, S.lang === "en" ? "Opportunities detected" : "Oportunidades detectadas"], [SUM.products, S.lang === "en" ? "Products involved" : "Productos involucrados"]].map(([v,k])=>`<div class="op-count"><strong>${fmtInt(v)}</strong><span>${k}</span></div>`).join("");
+    $("rBook").innerHTML = [["est", SUM.estimated], ["obs", SUM.observed], ["cap", SUM.capital]].map(([k, v]) => `<div class="book-entry book-${k}"><span class="k">${T["book_" + k]}</span><strong class="amt">${fmtMoney(v)}</strong><small>${T["book_" + k + "_s"]}</small></div>`).join("");
+    $("resultsCount").textContent = S.lang === "en" ? `${list.length} of ${O.list.length}` : `${list.length} de ${O.list.length}`;
     const flags = $("rFlags"); flags.innerHTML = "";
     const utilHi = SUM.util4 >= P().th_util;
     flags.appendChild(h("span", "", utilHi ? T.r_flag_util(fmtPct(SUM.util4)) : T.r_flag_util_ok(fmtPct(SUM.util4))));
@@ -149,16 +161,17 @@
     flags.appendChild(h("span", "", T.r_flag_returns(fmtInt(SUM.returns90))));
     const tiles = $("rTiles"); tiles.innerHTML = "";
     const cov = SUM.contrib30 / SUM.fixed;
-    const tile = (k, v, s, extra) => tiles.appendChild(h("div", "tile", `<span class="k">${k}<small>${s}</small></span><span class="v">${v}</span>${extra || ""}`));
+    const tile = (k, v, s, extra) => tiles.appendChild(h("div", "tile", `<span class="k">${k}</span><strong class="v">${v}</strong><small class="metric-detail">${s}</small><div class="metric-track">${extra || ""}</div>`));
     tile(T.t_contrib, fmtMoney(SUM.contrib30), T.t_contrib_s(fmtPct(SUM.contrib30 / SUM.rev30)));
     tile(T.t_fixed, `${fmt1(cov)}×`, T.t_fixed_s(fmtMoney(SUM.fixed)));
     tile(T.t_hours, fmtPct(SUM.util4), T.t_hours_s(fmtInt(SUM.hoursWeek), fmtInt(SUM.capWeek)), `<span class="meter"><i class="${utilHi ? "warn" : ""}" style="width:${Math.min(100, SUM.util4 * 100)}%"></i></span>`);
     tile(T.t_lost, fmtMoney(SUM.lostContrib90), T.t_lost_s(fmtInt(SUM.stockoutProducts90)));
     const cr = $("chipsRule"); cr.innerHTML = "";
-    const counts = {}; O.list.forEach(o => { counts[o.rule] = (counts[o.rule] || 0) + 1; });
-    [["all", O.list.length]].concat(RULES.filter(r => counts[r]).map(r => [r, counts[r]])).forEach(([r, n]) => {
+    const lineList = O.list.filter(o => S.line === "all" || o.m.prod.line === S.line);
+    const counts = {}; lineList.forEach(o => { counts[o.rule] = (counts[o.rule] || 0) + 1; });
+    [["all", lineList.length]].concat(RULES.filter(r => counts[r] || S.rule === r).map(r => [r, counts[r] || 0])).forEach(([r, n]) => {
       const b = h("button", "chip" + (S.rule === r ? " on" : ""), `${T["rule_" + r]} <span class="n">${n}</span>`);
-      b.onclick = () => { S.rule = r; renderRadar(); syncUrl(); }; cr.appendChild(b);
+      b.setAttribute("aria-pressed", String(S.rule === r)); b.onclick = () => { S.rule = r; renderRadar(); syncUrl(); const selected = cr.querySelector(".on"); if (selected) selected.focus({preventScroll:true}); }; cr.appendChild(b);
     });
     const cl = $("chipsLine"); cl.innerHTML = "";
     [["all", T.all], ["auto", lineName("auto")], ["desk", lineName("desk")]].forEach(([l, lab]) => { const b = h("button", "chip" + (S.line === l ? " on" : ""), lab); b.onclick = () => { S.line = l; renderRadar(); renderCatalog(); syncUrl(); }; cl.appendChild(b); });
@@ -168,11 +181,11 @@
     KINDS.forEach(kind => {
       const items = list.filter(o => o.kind === kind); if (!items.length) return;
       ops.appendChild(h("div", "kind-h", `<h2>${T["sec_" + kind]}</h2><span class="sub">${T["sec_" + kind + "_s"]} · ${items.length}</span>`));
-      items.forEach((o, i) => ops.appendChild(opRow(o, i + 1, i < 3)));
+      items.forEach((o, i) => ops.appendChild(opRow(o, i + 1, i === 0)));
     });
   }
   function opRow(o, rank, open) {
-    const p = o.m.prod, folded = !(open || S.unfolded[o.idx]);
+    const p = o.m.prod, folded = !(S.unfolded[o.idx] ?? open);
     const el = h("article", "op" + (folded ? " folded" : "")); el.dataset.idx = o.idx; el.dataset.rule = o.rule;
     el.innerHTML = `<div class="rank">${rank}</div><div class="thumb">${IL.render(p, { size: 88 })}</div>
       <div class="body">
@@ -186,7 +199,16 @@
     const b1 = h("button", "btn primary", `${esc(actionLabel(o))} →`); b1.onclick = () => runAction(o); acts.appendChild(b1);
     const b2 = h("button", "btn ghost2", T.act_view); b2.onclick = () => openSheet(p.id); acts.appendChild(b2);
     el.querySelector(".namebtn").onclick = () => openSheet(p.id);
-    if (!open) { const m = h("button", "more", folded ? T.more_ev : T.less_ev); m.type = "button"; m.setAttribute("aria-expanded", String(!folded)); m.onclick = () => { S.unfolded[o.idx] = !S.unfolded[o.idx]; const f = !S.unfolded[o.idx]; el.classList.toggle("folded", f); m.textContent = f ? T.more_ev : T.less_ev; m.setAttribute("aria-expanded", String(!f)); }; acts.appendChild(m); }
+    const m = h("button", "more", folded ? T.more_ev : T.less_ev);
+    m.type = "button"; m.setAttribute("aria-expanded", String(!folded));
+    m.onclick = () => {
+      const expanded = el.classList.contains("folded");
+      S.unfolded[o.idx] = expanded;
+      el.classList.toggle("folded", !expanded);
+      m.textContent = expanded ? T.less_ev : T.more_ev;
+      m.setAttribute("aria-expanded", String(expanded));
+    };
+    acts.appendChild(m);
     return el;
   }
 
@@ -217,26 +239,28 @@
     const q = S.q.trim().toLowerCase();
     const list = M.filter(m => (S.line === "all" || m.prod.line === S.line) && (!q || name(m.prod.name).toLowerCase().includes(q) || m.prod.sku.toLowerCase().includes(q) || prodSub(m.prod).toLowerCase().includes(q)))
       .sort((a, b) => sortKey(b) - sortKey(a));
-    const g = $("pgrid"); g.innerHTML = "";
+    const g = $("pgrid"); g.replaceChildren();
+    const isEn = S.lang === "en";
+    $("catalogCount").textContent = isEn ? `${list.length} products` : `${list.length} productos`;
+    if (!list.length) { const empty = h("p","empty"); empty.textContent = isEn ? "No matching products." : "No hay productos que coincidan con la búsqueda."; g.appendChild(empty); return; }
     list.forEach(m => {
       const p = m.prod, st = STOCK.products[m.pi];
       const stats = {
-        margin: [[T.s_units, fmtInt(m.units90)], [T.k_pct, fmtPct(m.contribPct)], [T.k_contrib, fmtPrice(m.e.contrib)]],
-        total: [[T.s_total, fmtMoney(m.contrib90est)], [T.s_growth, fmtSigned(m.growth, x => fmtPct(x))], [T.s_units, fmtInt(m.units90)]],
-        hour: [[T.s_hour, fmtPrice(m.contribPerHour || 0)], [T.hours, fmt1(p.hours)], [T.k_pct, fmtPct(m.contribPct)]],
-        cover: [[T.cover_lbl, isFinite(m.coverDays) ? fmtInt(m.coverDays) + " " + T.days : "∞"], [T.stock_lbl, fmtInt(st.own + st.full)], [T.th_risk, fmtPct(m.risk ? m.risk.pStockout : 0)]],
+        margin: [[T.s_units,fmtInt(m.units90)],[T.k_pct,fmtPct(m.contribPct)],[T.k_contrib,fmtPrice(m.e.contrib)]],
+        total: [[T.s_total,fmtMoney(m.contrib90est)],[T.s_growth,fmtSigned(m.growth,x=>fmtPct(x))],[T.s_units,fmtInt(m.units90)]],
+        hour: [[T.s_hour,fmtPrice(m.contribPerHour || 0)],[T.hours,fmt1(p.hours)],[T.k_pct,fmtPct(m.contribPct)]],
+        cover: [[T.cover_lbl,isFinite(m.coverDays)?fmtInt(m.coverDays)+" "+T.days:"∞"],[T.stock_lbl,fmtInt(st.own+st.full)],[T.th_risk,fmtPct(m.risk?m.risk.pStockout:0)]]
       }[S.persp];
-      const card = h("button", "pcard");
-      card.innerHTML = `<div class="fig">${IL.render(p, { size: 150 })}</div><div class="nm">${esc(name(p.name))}</div><div class="pm"><span class="ln ${p.line}">${lineName(p.line)}</span> · ${esc(prodSub(p))} · ${fmtPrice(p.price)}</div>
-        <div class="st">${stats.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join("")}</div>
-        <div class="bd">${(oppsByPi[m.pi] || []).map(o => `<span class="rb">${T["rule_short_" + o.rule]}</span>`).join("")}</div>`;
-      card.onclick = () => openSheet(p.id);
-      g.appendChild(card);
+      const flags = (oppsByPi[m.pi] || []).map(o=>esc(T["rule_short_"+o.rule])).join(" · ");
+      const card = h("button","pcard "+p.line); card.type="button";
+      card.innerHTML = `<div class="fig">${IL.render(p,{size:150})}<span class="sku">${esc(p.sku)}</span></div><div class="pcard-info"><div class="pm"><span class="line-dot ${p.line}"></span>${esc(lineName(p.line))} · ${esc(prodSub(p))}</div><div class="nm">${esc(name(p.name))}</div><div class="pcard-price">${fmtPrice(p.price)}</div></div><div class="st">${stats.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div><div class="pcard-foot"><span class="bd">${flags|| (isEn?"No flagged opportunities":"Sin oportunidades detectadas")}</span><span class="pcard-arrow" aria-hidden="true">→</span></div>`;
+      card.onclick = () => openSheet(p.id); g.appendChild(card);
     });
   }
   function visibleM() { return M.filter(m => (S.line === "all" || m.prod.line === S.line) && m.units90gross > 0); }
   function renderMap(vis) {
-    const A = axes(), W = Math.max(340, $("map").clientWidth || 860), narrow = W < 620, H = narrow ? 380 : 460, L = narrow ? 46 : 64, R = narrow ? 12 : 20, Tp = 28, B = 46;
+    const A = axes(), W = Math.max(300, $("map").clientWidth || 860), narrow = W < 620, H = narrow ? 365 : 470, L = narrow ? 54 : 76, R = narrow ? 16 : 24, Tp = 32, B = 50;
+    if (!vis.length) { $("map").innerHTML = '<p class="empty">'+(S.lang==="en"?"No products to display.":"No hay productos para mostrar.")+'</p>'; return; }
     const xs = vis.map(A.x), ys = vis.map(A.y);
     const tx = v => A.xlog ? Math.log10(v) : v, ty = v => A.ylog ? Math.log10(v) : v;
     let x0 = Math.min(...xs.map(tx)), x1 = Math.max(...xs.map(tx)), y0 = A.ymin !== undefined ? ty(Math.max(A.ymin, A.ylog ? 1 : 0)) : Math.min(...ys.map(ty)), y1 = Math.max(...ys.map(ty));
@@ -255,11 +279,13 @@
     s += `<line class="med" x1="${mx.toFixed(1)}" x2="${mx.toFixed(1)}" y1="${Tp}" y2="${H - B}"/><line class="med" x1="${L}" x2="${W - R}" y1="${my.toFixed(1)}" y2="${my.toFixed(1)}"/>`;
     s += `<text class="q" x="${W - R - 6}" y="${Tp + 14}" text-anchor="end">${esc(A.q[0])}</text><text class="q" x="${L + 6}" y="${Tp + 14}">${esc(A.q[1])}</text><text class="q" x="${W - R - 6}" y="${H - B - 8}" text-anchor="end">${esc(A.q[2])}</text><text class="q" x="${L + 6}" y="${H - B - 8}">${esc(A.q[3])}</text>`;
     const order = vis.slice().sort((a, b) => b.contrib90est - a.contrib90est);
-    const labeled = narrow ? [] : order.slice(0, 10);
+    const labeled = []; // labels on hover/focus; avoid overlapping permanent SKU labels
     order.forEach(m => {
-      const r = 4 + 22 * Math.sqrt(Math.max(0, m.contrib90est) / maxC);
+      const r = 4 + 13 * Math.sqrt(Math.max(0, m.contrib90est) / maxC);
       const flag = oppsByPi[m.pi] ? " flag" : "", sel = S.product === m.prod.id ? " sel" : "";
-      s += `<circle class="bub ${m.prod.line}${flag}${sel}" data-pi="${m.pi}" cx="${X(A.x(m)).toFixed(1)}" cy="${Y(A.y(m)).toFixed(1)}" r="${r.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(name(m.prod.name))}"/>`;
+      const x=X(A.x(m)), y=Y(A.y(m)), cls="bub "+m.prod.line+flag+sel, common=`class="${cls}" data-pi="${m.pi}" tabindex="0" role="button" aria-label="${esc(name(m.prod.name))}"`;
+      if(m.prod.line==="desk"){const d=r*Math.sqrt(Math.PI/2);s+=`<path ${common} d="M ${x.toFixed(1)} ${(y-d).toFixed(1)} L ${(x+d).toFixed(1)} ${y.toFixed(1)} L ${x.toFixed(1)} ${(y+d).toFixed(1)} L ${(x-d).toFixed(1)} ${y.toFixed(1)} Z"/>`;}
+      else s+=`<circle ${common} cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}"/>`;
     });
     labeled.forEach(m => { const r = 4 + 22 * Math.sqrt(m.contrib90est / maxC); s += `<text class="bl" x="${(X(A.x(m)) + r + 3).toFixed(1)}" y="${(Y(A.y(m)) + 4).toFixed(1)}">${esc(m.prod.sku)}</text>`; });
     s += `</svg>`;
@@ -267,12 +293,13 @@
     const tip = $("mapTip");
     map.querySelectorAll(".bub").forEach(c => {
       const m = M[+c.dataset.pi];
-      c.addEventListener("mousemove", ev => {
+      const show = (ev) => {
         const rect = map.getBoundingClientRect();
-        tip.style.display = "block"; tip.style.left = (ev.clientX - rect.left) + "px"; tip.style.top = (ev.clientY - rect.top - 8) + "px";
+        const mark = c.getBoundingClientRect(); const px = ev.type === "focus" ? mark.left + mark.width/2 - rect.left : ev.clientX-rect.left; const py = ev.type === "focus" ? mark.top - rect.top : ev.clientY-rect.top; tip.style.display = "block"; tip.style.left = Math.max(0, Math.min(rect.width- Math.min(290,rect.width), px-110))+"px"; tip.style.top = Math.max(0,py-85)+"px";
         tip.innerHTML = `<b>${esc(name(m.prod.name))}</b>${esc(m.prod.sku)} · ${fmtInt(m.units90)} ${T.units} · ${fmtPct(m.contribPct)} · ${fmtPrice(m.contribPerHour || 0)}/h<br>${T.s_total}: ${fmtMoney(m.contrib90est)} · ${T.cover_lbl}: ${isFinite(m.coverDays) ? fmtInt(m.coverDays) + " " + T.days : "∞"}`;
-      });
-      c.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+      };
+      c.addEventListener("mousemove", show); c.addEventListener("focus", show);
+      c.addEventListener("mouseleave", () => { tip.style.display = "none"; }); c.addEventListener("blur", () => { tip.style.display = "none"; });
       c.addEventListener("click", () => openSheet(m.prod.id));
       c.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openSheet(m.prod.id); } });
     });
@@ -293,7 +320,18 @@
     const pi = ctx.byId[id], m = M[pi], p = m.prod;
     sheetCh = (opts.sim && opts.sim.ch && p.channels.includes(opts.sim.ch)) ? opts.sim.ch : (p.channels.includes(sheetCh) ? sheetCh : p.channels[0]);
     sim = { price: p.price, pack: 1, ch: sheetCh, listing: p.listing, fil: 0, comp: 0, energy: 0, labor: P().labor, ret: m.retRate };
-    if (opts.sim) { if (opts.sim.price) sim.price = opts.sim.price; if (opts.sim.pack) sim.pack = opts.sim.pack; if (opts.sim.retRate !== undefined) sim.ret = opts.sim.retRate; }
+    if(opts.sim){
+      const v=opts.sim;
+      const numeric=(key,value,min,max)=>{if(typeof value==="number"&&Number.isFinite(value)&&value>=min&&value<=max)sim[key]=value;};
+      numeric("price",v.price,100,Number.MAX_SAFE_INTEGER);
+      if([1,2,3].includes(v.pack))sim.pack=v.pack;
+      if(p.channels.includes(v.ch))sim.ch=v.ch;
+      if(p.channels.includes(v.sheetCh))sheetCh=v.sheetCh;
+      if(["classic","premium"].includes(v.listing))sim.listing=v.listing;
+      numeric("fil",v.fil,-30,60); numeric("comp",v.comp,-30,60); numeric("energy",v.energy,-30,100);
+      numeric("ret",v.ret??v.retRate,0,.3); numeric("targetPct",v.targetPct,5,90);
+      if(typeof v.labor==="boolean")sim.labor=v.labor;
+    }
     renderSheet();
     const d = $("sheet"); if (!d.open) d.showModal();
     renderSheetCharts();
@@ -321,7 +359,13 @@
         <div class="twocol"><div class="chart" id="wk"></div><div><div class="stats" id="dstats"></div><h3 style="margin-top:14px;font-size:15px" id="sec-risk">${T.sh_risk}</h3><div class="risk tablewrap" id="risk"></div><details class="how"><summary>${T.how_h}</summary><p>${T.risk_note}</p></details></div></div></section>
       <section id="sec-price"><div class="head"><h3>${T.sh_price_hist}</h3><div class="legend"><span><i class="line" style="background:var(--ink)"></i>${T.lg_price}</span><span><i class="line" style="background:var(--ink-3)"></i>${T.lg_cost}</span><span><i class="dash" style="color:var(--accent)"></i>${T.lg_pct}</span></div></div><div class="sub">${T.sh_price_hist_s}</div><div class="chart" id="pc"></div></section>
       <section id="sec-opps"><div class="head"><h3>${T.sh_opps}</h3></div><div class="oplist" id="opl"></div></section>
-      <section id="sec-sim"><div class="head"><h3>${T.sh_sim}</h3><button class="btn sm" id="simReset">${T.reset}</button></div><div class="sub">${T.sh_sim_s}</div><div class="simgrid"><div class="ctl" id="simCtl"></div><div id="simOut"></div></div><details class="how"><summary>${T.how_h}</summary><p>${T.sim_hint}</p></details></section>
+      <section id="sec-sim"><div class="head"><h3>${T.sh_sim}</h3><button class="btn sm" id="simReset">${T.reset}</button></div><div class="sub">${T.sh_sim_s}</div><div class="sim-workbench">
+         <div id="simSummary" class="sim-summary"></div>
+         <div class="ctl" id="simCtl"></div>
+         <div id="simBalance" class="sim-balance"></div>
+         <details class="sim-breakdown"><summary>${S.lang === "en" ? "Detailed cost comparison" : "Comparación detallada de costos"}</summary><div id="simOut" class="tablewrap"></div></details>
+         <div class="sim-target"><h4>${T.sim_target}</h4><div class="sim-target-row"><label for="tgtPct" class="lbl">${S.lang === "en" ? "Target margin" : "Margen objetivo"}</label><div class="field"><input type="number" id="tgtPct" min="5" max="90" step="1"><span class="unit">%</span></div></div><p id="tgtOut"></p></div>
+       </div><details class="how"><summary>${T.how_h}</summary><p>${T.sim_hint}</p></details></section>
       <div class="foot"><button class="btn" id="sheetClose2">${T.close}</button></div>`;
     $("sheetClose").onclick = closeSheet; $("sheetClose2").onclick = closeSheet;
     const seg = $("segCh"); p.channels.forEach(ch => { const b = h("button", ch === sheetCh ? "on" : "", chName(ch)); b.onclick = () => { sheetCh = ch; sim.ch = ch; renderSheet(); }; seg.appendChild(b); });
@@ -407,57 +451,91 @@
 
   /* ------------------------------------------------------------ simulador */
   function renderSim() {
-    const pi = ctx.byId[S.product], m = M[pi], p = m.prod;
-    const c = $("simCtl"); c.innerHTML = "";
-    const f = (label, inner) => { const d = h("div", "f", `<span class="lbl">${label}</span>`); d.appendChild(inner); c.appendChild(d); return d; };
-    const pr = h("div", "row"); const pn = h("input"); pn.type = "number"; pn.min = 100; pn.step = 100; pn.value = Math.round(sim.price); pn.setAttribute("aria-label", T.sim_price);
-    const ps = h("input"); ps.type = "range"; ps.min = Math.round(p.price * 0.5); ps.max = Math.round(p.price * 2); ps.step = 100; ps.value = Math.round(sim.price); ps.setAttribute("aria-label", T.sim_price);
-    const pv = h("span", "val", fmtSigned(sim.price / p.price - 1, x => fmtPct(x)));
-    pn.oninput = () => { sim.price = Math.max(100, +pn.value || p.price); ps.value = sim.price; pv.textContent = fmtSigned(sim.price / p.price - 1, x => fmtPct(x)); renderSimOut(); };
-    ps.oninput = () => { sim.price = +ps.value; pn.value = sim.price; pv.textContent = fmtSigned(sim.price / p.price - 1, x => fmtPct(x)); renderSimOut(); };
-    pr.appendChild(pn); pr.appendChild(ps); pr.appendChild(pv); f(T.sim_price, pr);
-    const segs = h("div", "row");
-    const sp = h("div", "tog sm"); [1, 2, 3].forEach(k => { const b = h("button", sim.pack === k ? "on" : "", "×" + k); b.onclick = () => { sim.pack = k; renderSim(); }; sp.appendChild(b); });
-    segs.appendChild(sp);
-    const sc = h("div", "tog sm"); p.channels.forEach(ch => { const b = h("button", sim.ch === ch ? "on" : "", chName(ch)); b.onclick = () => { sim.ch = ch; renderSim(); }; sc.appendChild(b); });
-    segs.appendChild(sc);
-    const sl = h("div", "tog sm"); ["classic", "premium"].forEach(k => { const b = h("button", sim.listing === k ? "on" : "", T["listing_" + k]); b.onclick = () => { sim.listing = k; renderSim(); }; sl.appendChild(b); });
-    segs.appendChild(sl);
-    f(`${T.sim_pack} · ${T.sim_channel} · ${T.sim_listing}`, segs);
-    const slider = (label, key, min, max, step, fmt) => {
-      const row = h("div", "row"); const r = h("input"); r.type = "range"; r.min = min; r.max = max; r.step = step; r.value = sim[key]; r.setAttribute("aria-label", label);
-      const v = h("span", "val", fmt(sim[key])); r.oninput = () => { sim[key] = +r.value; v.textContent = fmt(sim[key]); renderSimOut(); }; row.appendChild(r); row.appendChild(v); f(label, row);
+    const pi = ctx.byId[S.product], m = M[pi], p = m.prod, en = S.lang === "en";
+    const c = $("simCtl"); c.replaceChildren();
+    const group = title => {
+      const g = h("div", "sim-group");
+      const heading = h("h4", "sim-group-title"); heading.textContent = title;
+      const fields = h("div", "sim-fields"); g.append(heading, fields); c.appendChild(g); return fields;
     };
-    slider(T.sim_fil, "fil", -30, 60, 5, x => fmtSigned(x / 100, y => fmtPct(y)));
-    if (Object.keys(p.comps).length) slider(T.sim_comp, "comp", -30, 60, 5, x => fmtSigned(x / 100, y => fmtPct(y)));
-    slider(T.sim_energy, "energy", -30, 100, 10, x => fmtSigned(x / 100, y => fmtPct(y)));
-    slider(T.sim_ret, "ret", 0, 0.3, 0.005, x => fmtPct(x, 1));
-    const lw = h("div", "swrow"); const sw = h("button", "switch" + (sim.labor ? " on" : ""), "<i></i>"); sw.setAttribute("role", "switch"); sw.setAttribute("aria-label", T.sim_labor); sw.setAttribute("aria-checked", String(sim.labor)); sw.onclick = () => { sim.labor = !sim.labor; sw.classList.toggle("on", sim.labor); sw.setAttribute("aria-checked", String(sim.labor)); renderSimOut(); }; lw.appendChild(sw); lw.appendChild(h("span", "", T.sim_labor)); f("", lw);
-    renderSimOut();
+    const trade = group(en ? "Sale conditions" : "Condiciones de venta");
+    const costs = group(en ? "Costs and returns" : "Costos y devoluciones");
+    const f = (parent,label,inner,cls="") => {
+      const d = h("div", "f "+cls), lab=h("span","lbl");
+      lab.textContent=label; d.append(lab,inner); parent.appendChild(d); return d;
+    };
+    const pr = h("div", "sim-price-controls"), top=h("div","sim-price-top");
+    const pn = h("input"); pn.type="number"; pn.min=100; pn.step=100; pn.value=Math.round(sim.price); pn.setAttribute("aria-label",T.sim_price);
+    const ps = h("input"); ps.type="range"; ps.min=Math.max(100,Math.round(p.price*.5)); ps.max=Math.max(+ps.min+100,Math.round(p.price*2)); ps.step=100; ps.setAttribute("aria-label",T.sim_price);
+    const pv = h("span","val");
+    const updatePrice = () => {
+      ps.min=Math.min(+ps.min,sim.price); ps.max=Math.max(+ps.max,sim.price);
+      ps.value=sim.price; pv.textContent=fmtSigned(sim.price/p.price-1,x=>fmtPct(x)); renderSimOut();
+    };
+    pn.oninput=()=>{if(pn.value!==""&&Number.isFinite(+pn.value)&&+pn.value>=100){sim.price=+pn.value;updatePrice();}};
+    pn.onchange=()=>{sim.price=Math.max(100,+pn.value||p.price);pn.value=Math.round(sim.price);updatePrice();};
+    ps.oninput=()=>{sim.price=+ps.value;pn.value=sim.price;updatePrice();};
+    top.append(pn,pv);pr.append(top,ps);f(trade,T.sim_price,pr,"sim-price");
+    const choices = (label,key,values,lab) => {
+      const seg=h("div","tog sm sim-options");seg.setAttribute("role","group");seg.setAttribute("aria-label",label);
+      values.forEach(k=>{
+        const b=h("button",sim[key]===k?"on":"");b.type="button";b.textContent=lab(k);b.setAttribute("aria-pressed",String(sim[key]===k));
+        b.onclick=()=>{sim[key]=k;for(const el of seg.children){const active=el===b;el.classList.toggle("on",active);el.setAttribute("aria-pressed",String(active));}renderSimOut();};seg.appendChild(b);
+      });f(trade,label,seg);
+    };
+    choices(T.sim_pack,"pack",[1,2,3],k=>"×"+k);
+    choices(T.sim_channel,"ch",p.channels,chName);
+    choices(T.sim_listing,"listing",["classic","premium"],k=>T["listing_"+k]);
+    const slider=(label,key,min,max,step,fmt)=>{
+      const d=h("div","f sim-slider"),head=h("div","sim-slider-head"),lab=h("label","lbl"),r=h("input"),v=h("output","val");
+      r.type="range";r.id="sim-"+key;r.min=min;r.max=max;r.step=step;r.value=sim[key];lab.htmlFor=r.id;lab.textContent=label;v.htmlFor=r.id;v.textContent=fmt(sim[key]);
+      r.oninput=()=>{sim[key]=+r.value;v.textContent=fmt(sim[key]);renderSimOut();};
+      head.append(lab,v);d.append(head,r);costs.appendChild(d);
+    };
+    const pct=x=>fmtSigned(x/100,y=>fmtPct(y));
+    slider(T.sim_fil,"fil",-30,60,5,pct);
+    if(Object.keys(p.comps).length)slider(T.sim_comp,"comp",-30,60,5,pct);
+    slider(T.sim_energy,"energy",-30,100,10,pct);
+    slider(T.sim_ret,"ret",0,0.3,0.005,x=>fmtPct(x,1));
+    const lw=h("div","swrow sim-labor"),sw=h("button","switch"+(sim.labor?" on":""),"<i></i>");
+    sw.type="button";sw.setAttribute("role","switch");sw.setAttribute("aria-label",T.sim_labor);sw.setAttribute("aria-checked",String(sim.labor));
+    sw.onclick=()=>{sim.labor=!sim.labor;sw.classList.toggle("on",sim.labor);sw.setAttribute("aria-checked",String(sim.labor));renderSimOut();};
+    lw.append(sw,h("span","",T.sim_labor));costs.appendChild(lw);
+    const target=$("tgtPct");
+    target.oninput=()=>{if(target.value!==""&&+target.value>=5&&+target.value<=90){sim.targetPct=+target.value;renderSimOut();}};
+    target.onchange=()=>{sim.targetPct=Math.min(90,Math.max(5,+target.value||sim.targetPct||5));target.value=sim.targetPct;renderSimOut();};
+    updatePrice();
   }
   function renderSimOut() {
-    const pi = ctx.byId[S.product], m = M[pi], p = m.prod;
-    const r = E.simulate(ctx, pi, sim.ch, { price: sim.price, pack: sim.pack, listing: sim.listing, labor: sim.labor, retRate: sim.ret, shock: { filament: sim.fil / 100, components: sim.comp / 100, energy: sim.energy / 100 } });
-    const a = r.base, b = r.after;
-    const rows = [[T.w_price, a.price, b.price], [T.k_channel, -a.channelCosts, -b.channelCosts], [T.w_returns, -a.returns, -b.returns], [T.w_filament + " + " + T.w_components.toLowerCase() + " + " + T.w_packaging.toLowerCase(), -a.materials, -b.materials], [T.w_energy, -a.energy, -b.energy], [T.w_labor, -a.labor, -b.labor]];
-    const cell = (x, y) => { const d = y - x; const cls = Math.abs(d) < 0.5 ? "" : (d > 0 ? "up" : "dn"); return `<td class="${cls}">${fmtSigned(d, fmtPrice)}</td>`; };
-    let html = `<div class="cmp"><table><thead><tr><th></th><th>${T.sim_before}</th><th>${T.sim_after}</th><th>Δ</th></tr></thead><tbody>`;
-    rows.forEach(([k, x, y]) => { html += `<tr><td>${esc(k)}</td><td>${fmtPrice(x)}</td><td>${fmtPrice(y)}</td>${cell(x, y)}</tr>`; });
-    html += `<tr class="tot"><td>${T.w_contrib} · ${T.per_unit}</td><td>${fmtPrice(a.contrib)}</td><td>${fmtPrice(b.contrib)}</td>${cell(a.contrib, b.contrib)}</tr>`;
-    html += `<tr><td>${T.k_pct}</td><td>${fmtPct(a.contribPct)}</td><td>${fmtPct(b.contribPct)}</td><td>${fmtSigned((b.contribPct - a.contribPct) * 100, x => fmt1(x) + " pts")}</td></tr>`;
-    html += `<tr><td>${T.k_hour}</td><td>${fmtPrice(a.contribPerHour || 0)}</td><td>${fmtPrice(b.contribPerHour || 0)}</td>${cell(a.contribPerHour || 0, b.contribPerHour || 0)}</tr></tbody></table></div>`;
-    let beq;
-    const q0 = r.units90;
-    if (b.contrib <= 0) beq = T.sim_be_neg;
-    else if (Math.abs(b.contrib - a.contrib) < 0.5) beq = T.sim_be_same;
-    else if (b.contrib > a.contrib) { const drop = 1 - r.volumeRatio; beq = T.sim_be_up(fmtPct(drop), { q0: fmtInt(q0), q1: fmtInt(Math.ceil(r.breakEvenUnits)) }); }
-    else { const need = r.volumeRatio - 1; beq = T.sim_be_down(fmtPct(need), { q0: fmtInt(q0), q1: fmtInt(Math.ceil(r.breakEvenUnits)) }); }
-    html += `<div class="beq"><span class="big">${fmtSigned(r.delta, fmtPrice)} ${T.per_unit}</span>${T.sim_delta90(fmtSigned(r.deltaTotal90, fmtMoney))}<br>${beq}</div>`;
-    const cv = E.applyShock(META, ctx.cv, { filament: sim.fil / 100, components: sim.comp / 100, energy: sim.energy / 100 });
-    html += `<div class="beq" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span>${T.sim_target}</span><input type="number" id="tgtPct" min="5" max="90" step="1" value="${Math.round((P().targetPct || Math.max(0.1, Math.min(0.9, a.contribPct + 0.05))) * 100)}" aria-label="%"><span>%</span><span id="tgtOut" style="flex:1"></span></div>`;
-    $("simOut").innerHTML = html;
-    const upd = () => { const t = Math.min(0.9, Math.max(0.05, (+$("tgtPct").value || 0) / 100)); const pr = E.suggestPrice(META, p, sim.ch, t, { cv: cv, labor: sim.labor, retRate: sim.ret, pack: sim.pack, price: p.price, listing: sim.listing }); $("tgtOut").innerHTML = pr === pr ? T.sim_target_r(fmtPct(t), `<b>${fmtPrice(pr)}</b>`) : T.sim_target_na; };
-    $("tgtPct").oninput = upd; upd();
+    const pi=ctx.byId[S.product],m=M[pi],p=m.prod,en=S.lang==="en";
+    const r=E.simulate(ctx,pi,sim.ch,{price:sim.price,pack:sim.pack,listing:sim.listing,labor:sim.labor,retRate:sim.ret,shock:{filament:sim.fil/100,components:sim.comp/100,energy:sim.energy/100}});
+    const a=r.base,b=r.after;
+    const mood=d=>Math.abs(d)<.5?"":d>0?"pos":"neg";
+    const pp=(b.contribPct-a.contribPct)*100;
+    const unitDelta=fmtSigned(r.delta,fmtPrice),totalDelta=fmtSigned(r.deltaTotal90,fmtMoney);
+    const summary=$("simSummary");
+    summary.innerHTML=`<div class="sim-result-main"><div class="sim-result-label">${en?"Contribution per unit":"Contribución por unidad"}</div><div class="sim-before-after"><div><span>${T.sim_before}</span><strong>${fmtPrice(a.contrib)}</strong></div><span class="sim-arrow" aria-hidden="true">→</span><div><span>${T.sim_after}</span><strong class="${mood(r.delta)}">${fmtPrice(b.contrib)}</strong></div></div><div class="sim-difference ${mood(r.delta)}">${unitDelta} ${T.per_unit}</div></div>
+      <div class="sim-result-secondary"><div><span>${en?"Contribution margin":"Margen de contribución"}</span><strong>${fmtPct(b.contribPct)}</strong><small class="${Math.abs(pp)<.01?"":pp>0?"pos":"neg"}">${fmtSigned(pp,x=>fmt1(x)+" pts")}</small></div><div><span>${en?"90-day impact · estimated":"Impacto a 90 días · estimado"}</span><strong class="${mood(r.deltaTotal90)}">${totalDelta}</strong><small>${en?"At the same sales volume":"Al mismo volumen de ventas"}</small></div></div>`;
+    const q0=r.units90;let beq;
+    if(b.contrib<=0)beq=T.sim_be_neg;
+    else if(Math.abs(b.contrib-a.contrib)<.5)beq=T.sim_be_same;
+    else if(r.volumeRatio===null||!Number.isFinite(r.volumeRatio))beq=en?"The current contribution is non-positive; a meaningful break-even volume comparison is not available.":"La contribución actual no es positiva; no corresponde calcular una variación de volumen de equilibrio.";
+    else if(b.contrib>a.contrib)beq=T.sim_be_up(fmtPct(1-r.volumeRatio),{q0:fmtInt(q0),q1:fmtInt(Math.ceil(r.breakEvenUnits))});
+    else beq=T.sim_be_down(fmtPct(r.volumeRatio-1),{q0:fmtInt(q0),q1:fmtInt(Math.ceil(r.breakEvenUnits))});
+    $("simBalance").innerHTML=`<h4>${en?"Sales volume needed":"Volumen de ventas necesario"}</h4><p>${beq}</p>`;
+    const rows=[[T.w_price,a.price,b.price],[T.k_channel,-a.channelCosts,-b.channelCosts],[T.w_returns,-a.returns,-b.returns],[T.w_filament+" + "+T.w_components.toLowerCase()+" + "+T.w_packaging.toLowerCase(),-a.materials,-b.materials],[T.w_energy,-a.energy,-b.energy],[T.w_labor,-a.labor,-b.labor]];
+    const cell=(x,y)=>{const d=y-x;return `<td class="${Math.abs(d)<.5?"":d>0?"up":"dn"}">${fmtSigned(d,fmtPrice)}</td>`;};
+    let out=`<div class="cmp"><table><thead><tr><th scope="col">${en?"Item":"Concepto"}</th><th scope="col">${T.sim_before}</th><th scope="col">${T.sim_after}</th><th scope="col">Δ</th></tr></thead><tbody>`;
+    rows.forEach(([k,x,y])=>{out+=`<tr><td>${esc(k)}</td><td>${fmtPrice(x)}</td><td>${fmtPrice(y)}</td>${cell(x,y)}</tr>`;});
+    out+=`<tr class="tot"><td>${T.w_contrib} · ${T.per_unit}</td><td>${fmtPrice(a.contrib)}</td><td>${fmtPrice(b.contrib)}</td>${cell(a.contrib,b.contrib)}</tr><tr><td>${T.k_pct}</td><td>${fmtPct(a.contribPct)}</td><td>${fmtPct(b.contribPct)}</td><td>${fmtSigned(pp,x=>fmt1(x)+" pts")}</td></tr><tr><td>${T.k_hour}</td><td>${fmtPrice(a.contribPerHour||0)}</td><td>${fmtPrice(b.contribPerHour||0)}</td>${cell(a.contribPerHour||0,b.contribPerHour||0)}</tr></tbody></table></div>`;
+    $("simOut").innerHTML=out;
+    const cv=E.applyShock(META,ctx.cv,{filament:sim.fil/100,components:sim.comp/100,energy:sim.energy/100});
+    if(!Number.isFinite(sim.targetPct))sim.targetPct=Math.round((P().targetPct||Math.max(.1,Math.min(.9,a.contribPct+.05)))*100);
+    const t=Math.min(.9,Math.max(.05,sim.targetPct/100)),target=$("tgtPct");
+    if(document.activeElement!==target)target.value=sim.targetPct;
+    const pr=E.suggestPrice(META,p,sim.ch,t,{cv,labor:sim.labor,retRate:sim.ret,pack:sim.pack,price:p.price,listing:sim.listing});
+    $("tgtOut").innerHTML=pr===pr?T.sim_target_r(fmtPct(t),`<b>${fmtPrice(pr)}</b>`):T.sim_target_na;
+    if($("sheet").open)syncUrl();
   }
 
   /* ------------------------------------------------------------ plan */
@@ -554,7 +632,7 @@
   function setView(v) {
     S.view = v;
     document.querySelectorAll(".view").forEach(e => e.classList.toggle("on", e.id === "view-" + v));
-    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+    document.querySelectorAll(".tabs button").forEach(b => { const active = b.dataset.view === v; b.classList.toggle("on", active); b.setAttribute("aria-current", active ? "page" : "false"); });
     if (v === "plan") renderPlan();
     if (v === "catalog") renderCatalog();
     syncUrl();
@@ -586,7 +664,7 @@
   compute();
   renderAll();
   setView(S.view);
-  if (S.product) openSheet(S.product);
+  if (S.product) openSheet(S.product, {sim:S.sim});
   if (S.about) $("about").showModal();
   window.MR_APP = { state: S, ctx: () => ctx, metrics: () => M, opps: () => O, summary: () => SUM, plan: () => plan, openSheet: openSheet, setView: setView, compute: compute, csv: CSV };
 })();

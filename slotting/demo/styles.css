@@ -159,3 +159,81 @@ table.src td.fields{color:var(--ink-3);font-size:12.5px;line-height:1.5}
 
 @media (max-width:640px){.keyline .kv{display:block;width:100%}.ops-head{margin-top:12px}}
 @media (max-width:640px){table.cmp td.lbl2{white-space:normal}}
+
+/* Plano técnico y lectura operacional. */
+.floorbox{padding:14px 16px}.floor-head{gap:10px 16px;line-height:1.5}.ops-grid,.plan-grid{gap:24px}.ops-head .acts{flex-wrap:wrap}.matches{min-width:min(320px,calc(100vw - 64px))}.keyline{gap:12px 26px}.keyline .kv b{font-size:21px;font-weight:600}
+@media(max-width:640px){.floorbox{padding:10px}.ops-head .acts{margin-left:0}.ops-grid,.plan-grid{gap:18px}}
+
+/* W2 · estación de control logístico: plano y acciones operativas. */
+:root{--plane:#edf1f4;--surface:#fff;--surface-2:#f3f6f9;--line:#dbe3ea;--line-strong:#b4c3d0;--ink:#1b2b3b;--ink-2:#41576a;--ink-3:#566d80;--accent:#225d97;--accent-soft:#e3edf8;--paper:#f9fbfd;--wrap:1510px;--r-panel:5px}
+:root[data-theme="dark"]{--plane:#15212d;--surface:#1d2c39;--surface-2:#253746;--line:#354b5c;--line-strong:#526b80;--ink:#edf4fa;--ink-2:#cad9e5;--ink-3:#a6bacb;--accent:#92bfee;--accent-soft:#2b425a;--paper:#182632}
+.warehouse-workspace .wrap{padding-inline:clamp(16px,3vw,42px)}
+.warehouse-workspace .topbar .tabs{border:0;overflow:visible;flex-wrap:wrap;gap:6px 8px;margin:8px 0 10px}
+.warehouse-workspace .topbar .tabs button{border:0;border-radius:4px;min-height:36px;padding:8px 15px;margin:0;font-size:14px;line-height:1.35}
+.warehouse-workspace .topbar .tabs button.on{background:var(--accent-soft);color:var(--accent)}
+.ops-heading,.vhead{margin:26px 0 12px}
+.ops-heading h1,.vhead h1{font-size:clamp(26px,3vw,38px);letter-spacing:-.03em;font-weight:600}
+.warehouse-workspace .scenario{background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:14px 18px;gap:12px 22px}
+.ops-metrics,.plan-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface);border:1px solid var(--line);border-radius:5px;margin:16px 0;overflow:hidden}
+.warehouse-metric{padding:16px 18px;display:flex;flex-direction:column;gap:7px;min-width:0;border-right:1px solid var(--line)}
+.warehouse-metric:last-child{border:0}
+.warehouse-metric>span{font-size:13px;color:var(--ink-2);font-weight:500}
+.warehouse-metric strong{font-size:clamp(23px,2.6vw,33px);font-weight:600;line-height:1.15;overflow-wrap:anywhere}
+.warehouse-metric small{font-size:12px;color:var(--ink-3);line-height:1.45}
+.warehouse-workspace #opsLead{font-size:13px;color:var(--ink-2);margin:0 0 12px}
+.ops-status{margin:18px 0;background:var(--surface);border:1px solid var(--line);padding:20px;color:var(--ink-2)}
+.warehouse-workspace [hidden]{display:none!important}
+.ops-grid{grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:16px}
+.floorbox{border:1px solid var(--line-strong);padding:16px;background:var(--paper)}
+.floor-head{padding-bottom:10px;border-bottom:1px solid var(--line);font-size:14px}
+.floor{margin:10px 0;max-height:600px}
+.trips{background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:12px;min-width:0}
+.trips h2{font-size:16px;margin:0 0 10px}
+.trips .tablewrap.scroll{max-height:540px;border:0;border-radius:0}
+.trips table.trips tr.on td{background:var(--accent-soft)}
+.plan-grid{grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr);gap:16px}
+#kpis{padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:5px}
+#kpis .sum{font-size:13px;line-height:1.5}
+table.cmp td.lbl2{min-width:145px}
+.weekbar{padding:14px 0 3px}
+@media(max-width:980px){.ops-grid,.plan-grid{grid-template-columns:1fr}.ops-metrics,.plan-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.warehouse-metric:nth-child(2){border-right:0}.warehouse-metric:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+@media(max-width:640px){.warehouse-workspace .topbar .tabs button{padding:8px 10px}.warehouse-workspace .scenario{padding:12px}.warehouse-metric{padding:12px}.floorbox{padding:10px}.trips{padding:9px}#kpis{padding:12px}}
+
+/* R5 · dark mode específico de la aplicación. */
+:root[data-theme="dark"]{
+ --plane:#12171e;--surface:#1b232d;--surface-2:#25303c;--line:#3b4857;--line-strong:#708296;
+ --ink:#f0f4f8;--ink-2:#d4dde7;--ink-3:#a9b8c8;
+ --accent:#9bc6fa;--accent-ink:#13263d;--accent-soft:#293e57;
+ --paper:#17212b;--bay:#354352;--bay-line:#718195;--lane:#202d3b;--ref:#b0bdc9;
+ --s1:#83b7ff;--s2:#f4a16d;--s3:#65d6ba;--s4:#efce74;--s5:#eaa4ce;--s6:#92d38d;
+}
+:root[data-theme="dark"] .floor .trip{stroke:#f1f6fb;stroke-width:12}
+:root[data-theme="dark"] .floor .wash rect{fill-opacity:.15;stroke-opacity:.7}
+:root[data-theme="dark"] .floor .lbl{fill:var(--ink-2)}
+:root[data-theme="dark"] .floor .ghost rect{opacity:1}
+:root[data-theme="dark"] .floor .mark .from{stroke:#efce74}
+:root[data-theme="dark"] .floor .mark .to{stroke:var(--accent)}
+:root[data-theme="dark"] .floorbox{border-color:var(--line-strong)}
+:root[data-theme="dark"] .trips table.trips tr.on td{background:var(--accent-soft)}
+
+/* R6: operational workbench. Keep the list, map and order detail distinct. */
+.ops-head{margin:25px 0 12px;gap:6px 14px;align-items:baseline}
+.ops-head h2{font-size:21px;font-weight:600;letter-spacing:-.02em}
+.ops-head .sub{max-width:65ch}
+.ops-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px}
+.ops-grid>.floorbox{background:var(--surface);padding:16px}
+.ops-grid>.floorbox .floor{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:4px}
+.trip-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:5px}
+.trips .trip-list-head h2{margin:0;font-size:16px;line-height:1.3}
+.trips .tablewrap.scroll{max-height:560px}
+.trip-detail{margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+.trip-detail h3{font-size:14px;font-weight:600;margin:0 0 8px}
+.trip-orders{max-height:160px;overflow:auto}
+.trip-orders table th{position:sticky;top:0;background:var(--surface)}
+.trip-orders table td,.trip-orders table th{padding:5px 9px;font-size:12px}
+.trip-orders table i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.ops-metrics .warehouse-metric,.plan-metrics .warehouse-metric{display:grid;grid-template-rows:minmax(36px,auto) auto 1fr;align-content:start}
+.ops-metrics .warehouse-metric:last-child,.plan-metrics .warehouse-metric:nth-child(2){background:var(--accent-soft)}
+.warehouse-metric small{font-size:12px}
+@media(max-width:980px){.ops-grid{grid-template-columns:1fr}.trips .tablewrap.scroll{max-height:400px}}
+@media(max-width:640px){.ops-grid>.floorbox{padding:10px}.ops-head h2{font-size:19px}.warehouse-metric{gap:5px}.ops-metrics .warehouse-metric,.plan-metrics .warehouse-metric{grid-template-rows:auto auto 1fr}}

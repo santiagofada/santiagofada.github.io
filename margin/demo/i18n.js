@@ -13,7 +13,7 @@ window.MR_T = {
     ch_mkt: "Marketplace", ch_web: "Tienda propia", pool_full: "depósito del marketplace", pool_own: "taller",
     line_auto: "Morfo Auto", line_desk: "Morfo Desk", all: "Todos", units: "unid.", per_unit: "por unidad", per_hour: "por hora", days: "días", hours: "h", kg: "kg",
     /* radar */
-    r_eyebrow: (d) => `Radar de oportunidades · últimos 90 días · datos al ${d}`,
+    r_eyebrow: (d) => `Últimos 90 días · datos al ${d}`,
     r_title: (n, k) => n === 0 ? "Sin oportunidades que superen los umbrales" : `${n} oportunidades en ${k} productos`,
     book_est: "Margen de contribución en juego", book_est_s: "estimado a precios y costos vigentes; no es un beneficio asegurado", book_obs: "Costo observado de devoluciones", book_obs_s: "por encima de lo típico, ya ocurrido en los últimos 90 días", book_cap: "Capital inmovilizado en stock", book_cap_s: "stock de baja rotación, a costo de materiales",
     sec_estimated: "Margen de contribución en juego", sec_estimated_s: "estimado a precios y costos vigentes sobre las unidades de 90 días; no es un beneficio asegurado", sec_observed: "Costo observado", sec_observed_s: "ya ocurrió en los últimos 90 días", sec_capital: "Capital inmovilizado", sec_capital_s: "no es una pérdida: es dinero quieto en stock", sec_diagnostic: "Diagnóstico de capacidad", sec_diagnostic_s: "sin monto: la hora de impresión rinde poco mientras las impresoras están exigidas",
@@ -138,7 +138,7 @@ window.MR_T = {
     kind_hint_estimated: "margin at stake, not guaranteed", kind_hint_observed: "already incurred, last 90 days", kind_hint_capital: "at material cost", kind_hint_diagnostic: "no amount: capacity diagnostic",
     ch_mkt: "Marketplace", ch_web: "Own store", pool_full: "marketplace warehouse", pool_own: "workshop",
     line_auto: "Morfo Auto", line_desk: "Morfo Desk", all: "All", units: "units", per_unit: "per unit", per_hour: "per hour", days: "days", hours: "h", kg: "kg",
-    r_eyebrow: (d) => `Opportunity radar · last 90 days · data as of ${d}`,
+    r_eyebrow: (d) => `Last 90 days · data as of ${d}`,
     r_title: (n, k) => n === 0 ? "No opportunities above the thresholds" : `${n} opportunities across ${k} products`,
     book_est: "Contribution margin at stake", book_est_s: "estimated at current prices and costs; not a guaranteed gain", book_obs: "Observed cost of returns", book_obs_s: "above typical, already incurred in the last 90 days", book_cap: "Capital tied up in stock", book_cap_s: "slow-moving stock, at material cost",
     sec_estimated: "Contribution margin at stake", sec_estimated_s: "estimated at current prices and costs over 90-day units; not a guaranteed gain", sec_observed: "Observed cost", sec_observed_s: "already incurred in the last 90 days", sec_capital: "Tied-up capital", sec_capital_s: "not a loss: money sitting in stock", sec_diagnostic: "Capacity diagnostic", sec_diagnostic_s: "no amount: the printing hour pays little while printers are strained",

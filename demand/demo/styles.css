@@ -179,3 +179,88 @@ table.order tr.detail .panel{border:0;border-radius:0;background:var(--surface-2
 .arch b{display:block;color:var(--ink);margin-bottom:2px;font-weight:600}
 .loading{padding:40px;text-align:center;color:var(--ink-3)}
 #scoreTable th{white-space:normal;vertical-align:bottom}
+
+/* Calendario: separar cantidades, rango y condiciones del día. */
+.day{min-height:132px;padding:12px;gap:5px}.day .u{font-size:21px;line-height:1.25}.day .dv{line-height:1.4}.day .wxbtn{min-height:28px}.day .ev{line-height:1.45}.track-head .ledger{min-width:0}
+@media(max-width:640px){.day{flex-basis:158px;padding:10px}.day .u{font-size:20px}}
+
+/* D2: calendario operativo, resumen y decisiones. */
+:root{--plane:#f4f4f0;--surface:#fff;--surface-2:#f4f5f1;--line:#dee1d8;--line-strong:#b8c1b6;--ink:#26342d;--ink-2:#42554b;--ink-3:#58675e;--accent:#34684e;--accent-ink:#fff;--accent-soft:#e2eee5;--fc:#286f98;--fc-band:rgba(40,111,152,.19);--actual:#26342d;--wrap:1440px;--font-head:var(--font-sans);--r-panel:6px}
+:root[data-theme="dark"]{--plane:#18231f;--surface:#22302a;--surface-2:#293b32;--line:#3b5145;--line-strong:#587062;--ink:#f1f5ee;--ink-2:#d1dfd4;--ink-3:#a9bcb0;--accent:#a2d4b0;--accent-ink:#192d22;--accent-soft:#324b3c;--fc:#8bc7e9;--fc-band:rgba(139,199,233,.2);--actual:#edf4ed}
+.demand-workspace .wrap{padding-inline:clamp(16px,3vw,42px)}
+.demand-workspace .topbar .tabs{border:0;overflow:visible;flex-wrap:wrap;gap:6px 8px;margin:8px 0 10px}
+.demand-workspace .topbar .tabs button{border:0;border-radius:4px;min-height:36px;padding:8px 15px;margin:0;font-size:14px;line-height:1.35}
+.demand-workspace .topbar .tabs button.on{background:var(--accent-soft);color:var(--accent)}
+.plan-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:26px 0 8px}
+.plan-heading h1,.vhead h1{font-size:clamp(26px,3vw,38px);font-weight:600;letter-spacing:-.03em}
+.plan-heading .eyebrow{font-size:13px;color:var(--ink-3);margin-top:5px}
+.demand-workspace .scenario{background:var(--surface);padding:14px 18px;border:1px solid var(--line);border-radius:6px;gap:12px 22px}
+#slHint{margin:7px 0 14px}
+.plan-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:14px 0 10px}
+.production-kpi{padding:18px 20px;background:var(--accent-soft);display:flex;flex-direction:column;gap:9px;min-width:0}
+.production-kpi>span{font-size:13px;font-weight:600;color:var(--ink-2)}
+.production-value strong{font-size:clamp(27px,3vw,38px);line-height:1.1;color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+.production-unit{font-size:12px;color:var(--ink-2)}
+.production-value .was{display:block;margin:4px 0 0}
+.plan-overview .ledger,#trackTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;align-items:stretch}
+.plan-overview .ledger .tile,#trackTiles .tile{display:flex;flex-direction:column;gap:8px;padding:18px 20px;border-bottom:0;border-right:1px solid var(--line);min-width:0}
+.plan-overview .ledger .tile:last-child,#trackTiles .tile:last-child{border-right:0}
+.plan-overview .tile .k,#trackTiles .tile .k{font-size:13px;font-weight:500;color:var(--ink-2)}
+.plan-overview .tile .v,#trackTiles .tile .v{font-size:clamp(22px,2.4vw,31px);font-weight:600;line-height:1.15;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.plan-overview .tile .s,#trackTiles .tile .s{display:block;text-align:left;white-space:normal;font-size:12px;line-height:1.45;color:var(--ink-3)}
+.plan-deck{font-size:13px;line-height:1.55;color:var(--ink-2);margin:0 0 16px}
+.calcard{padding:20px;margin:0 0 20px}
+.cal{border:0;gap:6px;grid-template-columns:repeat(7,minmax(0,1fr))}
+.day{border:1px solid var(--line);border-radius:4px;min-height:155px;padding:11px;gap:7px}
+.day.on{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-soft)}
+.day.closed{background:var(--surface-2)}
+.day .d b{font-family:var(--font-sans);font-size:15px;font-weight:600}
+.day .u{font-size:24px;font-weight:600}
+.day .bar2{height:6px}
+.day .wxbtn{width:100%;justify-content:center;min-height:30px;background:var(--surface);border-style:solid;white-space:normal}
+.scen{padding-top:15px;margin-top:18px}
+.demand-workspace .main{gap:20px;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr)}
+#distPanel{border-top:3px solid var(--accent)}
+table.order .qty{color:var(--accent);font-size:16px}
+table.order tr.sel td{background:var(--accent-soft)}
+.track-head{display:block}
+#trackTiles{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+@media(max-width:1050px){.plan-overview{grid-template-columns:1fr}.production-kpi{border-bottom:1px solid var(--line)}}
+@media(max-width:900px){.demand-workspace .main{grid-template-columns:1fr}}
+@media(max-width:760px){.cal{display:flex;gap:6px}.day{flex:0 0 157px;margin:0}.calcard{padding:14px}#trackTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.plan-overview .ledger{grid-template-columns:1fr}.plan-overview .ledger .tile{padding:12px 16px;border-right:0;border-top:1px solid var(--line);gap:4px}.production-kpi{padding:14px 16px}.demand-workspace .scenario{padding:12px}.demand-workspace .topbar .tabs button{padding:8px 10px}}
+
+/* R5 · dark mode específico de la aplicación. */
+:root[data-theme="dark"]{
+ --plane:#12171e;--surface:#1b232d;--surface-2:#25303c;--line:#3b4857;--line-strong:#708296;
+ --ink:#f0f4f8;--ink-2:#d4dde7;--ink-3:#a9b8c8;
+ --accent:#9ad4ae;--accent-ink:#142b21;--accent-soft:#293e35;
+ --fc:#8ac9f6;--fc-soft:#273e53;--fc-band:rgba(138,201,246,.28);--actual:#e8eef5;
+ --c-cafe:#dbad87;--c-frio:#8ac9f6;--c-pasteleria:#f1ce84;--c-tortas:#ec9bbc;--c-salados:#9ad4ae;--c-helado:#c6b2f4;
+}
+:root[data-theme="dark"] .day{border-color:var(--line-strong)}
+:root[data-theme="dark"] .day.closed{background:var(--plane);border-style:dashed;border-color:var(--line)}
+:root[data-theme="dark"] .day.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent);border-color:var(--accent)}
+:root[data-theme="dark"] .day:not(.on):not(.closed):hover{background:var(--surface-2)}
+:root[data-theme="dark"] .day .bar2{background:var(--line)}
+:root[data-theme="dark"] .day .wxbtn{border-color:var(--line-strong);color:var(--ink-2)}
+:root[data-theme="dark"] .day .wxbtn.edited{border-color:var(--accent);color:var(--accent)}
+:root[data-theme="dark"] #distPanel{border-top-color:var(--accent)}
+
+/* R6: decision summary and a separate workspace for scenario editing. */
+.plan-overview{grid-template-columns:minmax(175px,1fr) minmax(0,4fr);align-items:stretch}
+.plan-overview .ledger{grid-template-columns:repeat(4,minmax(0,1fr))}
+.production-kpi,.plan-overview .ledger .tile{display:grid;grid-template-rows:minmax(38px,auto) auto 1fr;align-content:start;gap:8px;padding:18px 16px}
+.production-kpi small{font-size:12px;color:var(--ink-2);line-height:1.45}
+.plan-overview .tile .v{font-size:clamp(20px,2vw,28px)}
+.plan-overview .tile .v small{font-size:12px;font-weight:400}
+.plan-overview .tile .s{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.scenario-editor{margin:0 0 20px;padding:0 20px}
+.scenario-editor summary{font-size:14px;font-weight:600;color:var(--ink-2);padding:14px 0;cursor:pointer}
+.scenario-editor details[open]>.scen{padding-bottom:16px;margin-top:0;border-top:1px solid var(--line)}
+.scenario-editor .scen{padding-top:12px}
+.calcard{margin-bottom:14px}
+#distPanel .sec-h{margin-bottom:8px}
+@media(max-width:1100px){.plan-overview{grid-template-columns:minmax(0,1fr)}.production-kpi{grid-template-rows:auto auto auto}.plan-overview .ledger .tile{padding:14px}}
+@media(max-width:700px){.plan-overview .ledger{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-overview .ledger .tile:nth-child(2){border-right:0}.plan-overview .ledger .tile:nth-child(-n+2){border-bottom:1px solid var(--line)}.scenario-editor{padding:0 14px}}
+@media(max-width:400px){.plan-overview .ledger{grid-template-columns:1fr}.plan-overview .ledger .tile{border-right:0;grid-template-rows:auto auto auto}}

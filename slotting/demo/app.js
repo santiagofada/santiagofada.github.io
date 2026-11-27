@@ -244,18 +244,19 @@ const T = {
 
 /* ---------------- estado ---------------- */
 const Q = new URLSearchParams(location.search);
-if (Q.get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+const pref = k => { try { return localStorage.getItem("sf-portfolio-"+k); } catch (_) { return null; } };
+document.documentElement.dataset.theme = (Q.get("theme") || pref("theme")) === "dark" ? "dark" : "light";
 const WHS = window.WH_INDEX.warehouses;
 const S = {
   wh: WHS.some(w => w.id === Q.get("wh")) ? Q.get("wh") : window.WH_INDEX.default,
   policy: POLICIES.includes(Q.get("policy")) ? Q.get("policy") : "family",
-  window: +Q.get("wait") || 4,
-  week: Math.min(10, Math.max(1, +Q.get("week") || 10)),
-  day: Math.min(9, Math.max(0, Q.get("day") == null ? 9 : +Q.get("day"))),
+  window: Number.isFinite(+Q.get("wait")) && +Q.get("wait")>=1 ? Math.round(+Q.get("wait")) : 4,
+  week: Math.min(10, Math.max(1, Math.round(Number(Q.get("week")) || 10))),
+  day: Math.min(9, Math.max(0, Q.get("day") == null || !Number.isFinite(Number(Q.get("day"))) ? 9 : Math.round(Number(Q.get("day"))))),
   view: VIEWS.includes(Q.get("view")) ? Q.get("view") : "ops",
-  lang: Q.get("lang") === "en" ? "en" : "es",
+  lang: (Q.get("lang") || pref("lang")) === "en" ? "en" : "es",
   target: Q.get("target") !== "0",
-  trip: 0, playing: false, selTrip: 0,
+  trip: 0, playing: false, selTrip: Math.max(0,Math.min(100000,Math.floor(Number(Q.get("trip"))||0))),
 };
 let D = null, L = null, G = null, COST = null, SKU_NUM = null, SKU_FAM = null, AISLE_OF_BAY = null;
 let F = Base.fmt(S.lang);
@@ -282,7 +283,7 @@ const delta = (v, b, lowGood, label, baseTxt) => { // flecha + porcentaje, nunca
 };
 function syncURL() {
   const p = new URLSearchParams({view: S.view, wh: S.wh, policy: S.policy, wait: S.window, week: S.week, day: S.day, lang: S.lang});
-  if (!S.target) p.set("target", "0");
+  if (!S.target) p.set("target", "0"); if(S.selTrip>0)p.set("trip",S.selTrip);
   if (document.documentElement.dataset.theme) p.set("theme", document.documentElement.dataset.theme);
   history.replaceState(null, "", "?" + p.toString());
 }
@@ -444,6 +445,13 @@ function animateNumber(node, key, target, d) {
 function renderKPIs() {
   renderSummary();
   const r = run(), b = baseRun(), w = S.week;
+  const en=S.lang==="en", wk=r.weeks[w-1], bk=b.weeks[w-1];
+  const p=bk.m>0?100*(1-wk.m/bk.m):null;
+  const item=(label,value,detail,cls="")=>`<div class="warehouse-metric"><span>${label}</span><strong class="${cls}">${value}</strong><small>${detail}</small></div>`;
+  $("planMetrics").innerHTML=item(en?"Distance per trip":"Distancia por recorrido",fmt(wk.m)+" m",(en?"Baseline: ":"Base: ")+fmt(bk.m)+" m")
+    +item(en?"Distance reduction":"Reducción de distancia",p===null?"—":fmt(p,1)+" %",en?"Against baseline · same week":"Respecto de la base · misma semana",p>0?"pos":p<0?"neg":"")
+    +item(en?"Aisles per trip":"Pasillos por recorrido",fmt(wk.aisles,1),(en?"Baseline: ":"Base: ")+fmt(bk.aisles,1))
+    +item(en?"Average waiting time":"Espera promedio",waitLabel(r.wait_min),(en?"Baseline: ":"Base: ")+waitLabel(b.wait_min));
   KPIS.forEach(k => {
     const v = k.val(r, w), bv = k.base(b, w), vEl = $("v-" + k.k), dEl = $("d-" + k.k), bEl = $("b-" + k.k);
     $("q-" + k.k).setAttribute("data-tip", k.info === "i_km" ? t("i_km", Math.round(D.meta.trips_per_day)) : k.info === "i_aisles" ? t("i_aisles", D.meta.batch_size) : t(k.info));
@@ -578,35 +586,43 @@ function instruction(r) {
 async function renderOps() {
   const token = ++opsToken, key = `${S.wh}|${S.policy}|${S.window}|${S.day}`;
   if (!dayCache.has(key)) {
+    $("opsStatus").hidden=false; $("opsStatus").textContent=t("loading_day"); $("opsContent").hidden=true;
     $("opsPools").textContent = t("loading_day"); $("restockSummary").textContent = "";
     try {
       const [rawDay, rawState, rawBase] = await Promise.all([getDay(S.day), getState(S.policy, S.window, S.day), getState("current", 1, S.day)]);
       if (token !== opsToken) return;
       dayCache.set(key, computeDay(rawDay, rawState, rawBase));
-    } catch (e) { $("opsPools").textContent = t("load_error"); return; }
+    } catch (e) { if(token!==opsToken)return; $("opsPools").textContent=t("load_error"); const status=$("opsStatus"); status.replaceChildren(document.createTextNode(t("load_error")+" "));const retry=document.createElement("button");retry.className="btn sm";retry.textContent=S.lang==="en"?"Retry":"Reintentar";retry.onclick=()=>renderOps();status.appendChild(retry);return; }
   }
   if (token !== opsToken) return;
+  $("opsStatus").hidden=true; $("opsContent").hidden=false;
   RECO = null; $("reco").innerHTML = ""; $("skuInput").value = ""; $("skuMatches").style.display = "none";
   const C = currentC(), q = D.meta.batch_size, kpi = run().day_kpi[S.day], kb = baseRun().day_kpi[S.day];
   $("opsPools").textContent = t("ops_pools", fmt(C.day.n), S.window, q);
+  const en=S.lang==="en", reduction=C.fifo.km>0?100*(1-C.grouped.km/C.fifo.km):null;
+  const kpiItem=(label,value,detail,cls="")=>`<div class="warehouse-metric"><span>${label}</span><strong class="${cls}">${value}</strong><small>${detail}</small></div>`;
+  $("opsMetrics").innerHTML=kpiItem(en?"Orders":"Pedidos",fmt(C.day.n),dateLong(C.day.date))
+    +kpiItem(en?"Picking trips":"Recorridos",fmt(C.grouped.trips),en?"Selected grouping":"Agrupación seleccionada")
+    +kpiItem(en?"Walking distance":"Distancia recorrida",fmt(C.grouped.km,1)+" km",(en?"FIFO: ":"FIFO: ")+fmt(C.fifo.km,1)+" km")
+    +kpiItem(en?"Distance reduction":"Reducción de distancia",reduction===null?"—":fmt(reduction,1)+" %",en?"Against FIFO · same day":"Respecto de FIFO · mismo día",reduction>0?"pos":reduction<0?"neg":"");
   const dkm = Math.round((C.fifo.km - C.grouped.km) * 10) / 10, pkm = Math.abs(Math.round((C.grouped.km / C.fifo.km - 1) * 100));
-  $("opsLead").innerHTML = t("ops_lead", {date: dateLong(C.day.date), n: fmt(C.day.n), trips: C.grouped.trips, km: fmt(C.grouped.km, 1), cmp: t("ops_cmp", dkm === 0 ? "0" : (dkm > 0 ? "" : "−") + fmt(Math.abs(dkm), 1), pkm, dkm), aisles: fmt(C.grouped.aisles, 1), aislesBase: fmt(C.fifo.aisles, 1)});
+  $("opsLead").textContent = (en?"Average aisles per trip: ":"Pasillos promedio por recorrido: ")+fmt(C.grouped.aisles,1)+(en?" · FIFO: ":" · FIFO: ")+fmt(C.fifo.aisles,1)+". "+(en?"Select a trip to inspect its route and orders.":"Seleccioná un recorrido para consultar su ruta y sus pedidos.");
   $("skuInput").placeholder = t("f_eg", SKU_NUM[C.restocks[0] ? C.restocks[0].sku : 0]);
   $("opsSim").textContent = t("ops_sim", fmt(kpi.m), fmt(kpi.moved), fmt(kb.m), fmt(kb.moved));
   $("opsTripsHint").textContent = t("ops_trips_hint", t("state_at", C.snapAt));
-  S.selTrip = Math.min(S.selTrip, C.trips.length - 1);
+  S.selTrip = Math.max(0,Math.min(S.selTrip,C.trips.length-1)); syncURL();
   $("tripList").innerHTML = `<table class="data trips pick"><thead><tr><th>${t("th_trip")}</th><th class="mono">${t("th_time")}</th><th class="r">${t("th_orders")}</th><th class="r">${t("th_lines")}</th><th>${t("th_aisles")}</th><th class="r">${t("th_m")}</th></tr></thead><tbody>` +
     C.trips.map((tr, k) => `<tr class="row ${k === S.selTrip ? "on" : ""}" data-k="${k}" tabindex="0"><td class="k">${k + 1}</td><td class="mono">${hhmm(tr.tmin)}–${hhmm(tr.tmax)}</td><td class="r">${tr.orders.length}</td><td class="r">${tr.lines}</td><td class="mono">${tr.aisles.map(a => a + 1).join(" ")}</td><td class="r">${fmt(tr.m)}</td></tr>` +
-      (k === S.selTrip ? ordersRow(C, tr) : "")).join("") + `</tbody></table>`;
-  $("tripList").querySelectorAll("tr.row").forEach(r => { const go = () => { S.selTrip = +r.dataset.k; clearReco(false); renderOps(); }; r.addEventListener("click", go); r.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } }); });
+      "").join("") + `</tbody></table>`;
+  $("tripList").querySelectorAll("tr.row").forEach(r => { const go = () => { S.selTrip = +r.dataset.k; clearReco(false); renderOps(); syncURL(); }; r.addEventListener("click", go); r.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } }); });
   renderOpsTrip(true);
   renderRestocks(C);
   $("csvTrips").textContent = t("csv_trips"); $("csvRestock").textContent = t("csv_restock");
   if (Q.get("sku") && !renderOps.hooked) { renderOps.hooked = true; const i = Array.from(SKU_NUM).indexOf(+Q.get("sku")); if (i >= 0) { $("skuInput").value = Q.get("sku"); showReco(i); if (Q.get("apply") === "1") applyReco(); } }
 }
 function ordersRow(C, tr) {
-  return `<tr class="orders"><td colspan="6"><table class="sub"><thead><tr><th>${t("th_order")}</th><th>${t("th_fam")}</th><th class="r">${t("th_lines")}</th><th>${t("th_time")}</th></tr></thead><tbody>` +
-    tr.orders.map(i => `<tr><td>${String(i + 1).padStart(4, "0")}</td><td><i style="background:${famColor(C.fam[i])}"></i>${C.fam[i] + 1}</td><td class="r">${C.day.orderLen[i]}</td><td>${hhmm(C.minute[i])}</td></tr>`).join("") + `</tbody></table></td></tr>`;
+  return `<table class="data sub"><thead><tr><th>${t("th_order")}</th><th>${t("th_fam")}</th><th class="r">${t("th_lines")}</th><th>${t("th_time")}</th></tr></thead><tbody>` +
+    tr.orders.map(i => `<tr><td>${String(i + 1).padStart(4, "0")}</td><td><i style="background:${famColor(C.fam[i])}"></i>${C.fam[i] + 1}</td><td class="r">${C.day.orderLen[i]}</td><td>${hhmm(C.minute[i])}</td></tr>`).join("") + `</tbody></table>`;
 }
 function renderRestocks(C) {
   const rows = C.restocks.concat(C.manual), moved = C.restocks.filter(r => r.action !== "inplace").length;
@@ -619,7 +635,9 @@ function renderRestocks(C) {
 function renderOpsTrip(animate) {
   const C = currentC(); if (!C) return;
   const tr = C.trips[S.selTrip];
-  $("tripList").querySelectorAll("tr.row").forEach(r => r.classList.toggle("on", +r.dataset.k === S.selTrip));
+  if(!tr){$("tripDetail").replaceChildren();return;}
+  $("tripList").querySelectorAll("tr.row").forEach(r => {const active=+r.dataset.k===S.selTrip;r.classList.toggle("on",active);r.setAttribute("aria-selected",String(active));});
+  $("tripDetail").innerHTML = `<h3>${S.lang==="en"?"Orders in selected trip":"Pedidos del recorrido seleccionado"} · ${S.selTrip+1}</h3><div class="tablewrap trip-orders">${ordersRow(C,tr)}</div>`;
   FO.mark.innerHTML = "";
   drawWash(FO, tr.aisles); drawRoute(FO, tr.aisles, tr.m, animate);
   $("opsSelected").innerHTML = `<b>${t("ops_selected", S.selTrip + 1, tr.aisles.map(a => a + 1).join(", "), fmt(tr.m))}</b>`;
@@ -729,6 +747,9 @@ function syncControls() {
 }
 function applyText() {
   document.documentElement.lang = S.lang;
+  $("opsPageTitle").textContent = S.lang === "en" ? "Daily operations" : "Operación diaria";
+  $("tripListTitle").textContent = S.lang === "en" ? "Picking trips" : "Recorridos de preparación";
+  $("opsWorkspaceTitle").textContent = S.lang === "en" ? "Picking operation" : "Preparación de pedidos";
   F = Base.fmt(S.lang);
   document.querySelectorAll("[data-t]").forEach(n => { n.innerHTML = t(n.dataset.t); });
   document.querySelectorAll(".tabs button").forEach(b => { b.textContent = t("nav_" + b.dataset.view); });
@@ -743,7 +764,7 @@ function applyText() {
 }
 function showView(v) {
   S.view = v;
-  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  document.querySelectorAll(".tabs button").forEach(b => {const active=b.dataset.view===v;b.classList.toggle("on",active);b.setAttribute("aria-current",active?"page":"false");});
   VIEWS.forEach(x => $("view-" + x).classList.toggle("on", x === v));
   $("bar").classList.toggle("data-only", v === "data");
   $({ops: "barOps", plan: "barPlan", data: "barData"}[v]).appendChild($("bar"));
@@ -753,14 +774,24 @@ function showView(v) {
   syncURL();
   window.scrollTo({top: 0});
 }
-function selectWarehouse(wh) {
-  if (wh === S.wh) return;
+let warehouseRequest=0;
+async function selectWarehouse(wh) {
+  const request=++warehouseRequest;
+  if (wh===S.wh) {renderOps();return;}
   if (!window.WH[wh]) {
-    $("mapTitle").textContent = t("loading"); $("opsPools").textContent = t("loading");
-    const sc = document.createElement("script"); sc.src = (WHS.find(w => w.id === wh) || {}).file || `wh-${wh}.js`;
-    sc.onload = () => selectWarehouse(wh); sc.onerror = () => { $("mapTitle").textContent = t("map_title", S.week); };
-    document.head.appendChild(sc); return;
+    $("opsStatus").hidden=false;$("opsStatus").textContent=t("loading");$("opsContent").hidden=true;
+    try {
+      await loadScript((WHS.find(w=>w.id===wh)||{}).file||`wh-${wh}.js`);
+      if(request!==warehouseRequest)return;
+      if(!window.WH[wh])throw Error("Missing warehouse");
+    } catch(e) {
+      if(request!==warehouseRequest)return;
+      const status=$("opsStatus");status.replaceChildren(document.createTextNode(t("load_error")+" "));
+      const retry=document.createElement("button");retry.className="btn sm";retry.textContent=S.lang==="en"?"Retry":"Reintentar";retry.onclick=()=>selectWarehouse(wh);status.appendChild(retry);return;
+    }
   }
+  if(request!==warehouseRequest)return;
+  ++opsToken;
   S.wh = wh; D = window.WH[wh];
   if (!run()) { const wins = windowsOf(S.policy); S.window = wins.reduce((best, w) => Math.abs(Math.log(w / S.window)) < Math.abs(Math.log(best / S.window)) ? w : best, wins[0] || 1); }
   S.trip = 0; S.selTrip = 0;
@@ -803,7 +834,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click
 $("aboutBtn").addEventListener("click", () => $("about").showModal());
 $("aboutClose").addEventListener("click", () => $("about").close());
 $("about").addEventListener("click", ev => { if (ev.target === $("about")) $("about").close(); });
-const CFG = Base.settings({button: $("cfgBtn"), lang: S.lang, theme: Q.get("theme") === "dark" ? "dark" : "light", onLang: l => { S.lang = l; applyText(); buildControls(); buildKPIs(); renderAll(); }, onTheme: () => syncURL()});
+const CFG = Base.settings({button: $("cfgBtn"), lang: S.lang, theme: document.documentElement.dataset.theme, onLang: l => { S.lang = l; applyText(); buildControls(); buildKPIs(); renderAll(); }, onTheme: () => syncURL()});
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (S.view === "plan") { renderEvo(); renderTrade(); } if (S.view === "data") renderData(); }, 150); });
 Base.tooltips();
 

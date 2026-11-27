@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Warehouse Optimizer</title>
+<title>Optimización de depósitos</title>
 <meta name="description" content="Herramienta de decisión para operaciones de depósito: dónde guardar cada producto, cómo agrupar los pedidos del día y dónde reponer, con su impacto simulado.">
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="base.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="base.css?v=20261127-dark5">
+<link rel="stylesheet" href="styles.css?v=20261127-ux6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%232456a4'/%3E%3Cg fill='none' stroke='white' stroke-width='2'%3E%3Crect x='7' y='7' width='18' height='18'/%3E%3Cpath d='M12 7v18M20 7v18'/%3E%3C/g%3E%3C/svg%3E">
 </head>
-<body>
+<body class="warehouse-workspace">
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="./">
+    <div class="brand-stack"><a class="portfolio-return" data-home="../../index.html" href="../../index.html#proyectos">← Volver al sitio</a><div class="brand">
       <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 2v20M16 2v20" stroke="currentColor" stroke-width="1.8"/><path d="M5 12h3M11 12h5M19 12h3" stroke="var(--accent)" stroke-width="2.2"/></svg>
-      <span>Warehouse Optimizer</span>
-    </a>
+      <span><span data-app-title data-title-es="Optimización de depósitos" data-title-en="Warehouse Optimization">Optimización de depósitos</span></span>
+    </div></div>
     <nav class="tabs" aria-label="Secciones">
       <button data-view="ops"></button><button data-view="plan"></button><button data-view="data"></button>
     </nav>
@@ -28,7 +28,7 @@
 </header>
 
 <div class="wrap">
-  <p class="context" id="context"></p>
+  <p class="context hidden" id="context"></p>
   <section class="scenario" id="bar" aria-label="Escenario">
     <span class="sc-title" data-t="l_scenario"></span>
     <div class="sc wh"><span class="lbl" data-t="l_wh"></span><div class="tog" id="segWh"></div></div>
@@ -39,19 +39,21 @@
 
   <!-- ================= OPERACIÓN ================= -->
   <section class="view" id="view-ops">
-    <p class="lead-s" id="opsLead"></p>
+    <div class="ops-heading"><h1 id="opsPageTitle"></h1></div>
     <div id="barOps"></div>
-    <div class="ops-head">
-      <span class="sub" data-t="ops_invite"></span>
-      <div class="acts"><button class="btn sm" id="csvTrips"></button></div>
-    </div>
+    <div class="ops-status" id="opsStatus" role="status" hidden></div>
+    <div class="ops-content" id="opsContent">
+    <div class="ops-metrics" id="opsMetrics"></div>
+    <p class="lead-s" id="opsLead"></p>
+    <div class="ops-head"><h2 id="opsWorkspaceTitle"></h2><span class="sub" data-t="ops_invite"></span></div>
     <div class="ops-grid">
       <div class="floorbox">
         <div class="floor-head"><span id="opsSelected"></span></div>
         <svg id="opsFloor" class="floor" role="img"></svg>
+        <div class="trip-detail" id="tripDetail"></div>
         <details class="how"><summary data-t="sim_h"></summary><p id="opsSim"></p><p id="opsPools"></p><p id="opsTripsHint"></p></details>
       </div>
-      <div class="trips">
+      <div class="trips"><div class="trip-list-head"><h2 id="tripListTitle"></h2><button class="btn sm" id="csvTrips"></button></div>
         <div class="tablewrap scroll" id="tripList"></div>
       </div>
     </div>
@@ -69,12 +71,14 @@
       <div class="tablewrap scroll"><table class="data ops" id="restockTable"></table></div>
       <details class="how"><summary data-t="rule_h"></summary><p id="restockRule"></p><p id="restockNote"></p></details>
     </section>
+    </div>
   </section>
 
   <!-- ================= PLANIFICACIÓN ================= -->
   <section class="view" id="view-plan">
     <div class="vhead"><h1 data-t="plan_title"></h1><span class="sub" data-t="plan_sub"></span></div>
     <div id="barPlan"></div>
+    <div class="plan-metrics" id="planMetrics"></div>
     <div class="plan-grid">
       <section class="floorbox" aria-label="Plano">
         <div class="floor-head"><b id="mapTitle"></b><div class="tripnav" id="tripPill"><span id="tripText"></span><button id="tripPrev" aria-label="previous">&#8249;</button><button id="tripNext" aria-label="next">&#8250;</button></div></div>
@@ -143,10 +147,10 @@
   </div>
 </dialog>
 
-<script src="base.js"></script>
+<script src="base.js?v=20261127-w2"></script>
 <script src="engine.js"></script>
 <script src="wh-index.js"></script>
 <script src="wh-medium.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261127-ux6"></script>
 </body>
 </html>

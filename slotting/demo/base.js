@@ -88,6 +88,21 @@ window.Base = (function () {
     const state = { lang: opts.lang || "es", theme: opts.theme === "dark" ? "dark" : "light" };
     function render() {
       const T = CFG_T[state.lang] || CFG_T.es;
+      document.documentElement.lang = state.lang;
+      const title = document.querySelector("[data-app-title]");
+      if (title) {
+        const name = title.getAttribute("data-title-" + state.lang);
+        if (name) { title.textContent = name; document.title = name; }
+      }
+      const back = document.querySelector(".portfolio-return");
+      if (back) {
+        const u = new URL(back.getAttribute("data-home"), location.href);
+        u.searchParams.set("lang", state.lang); u.searchParams.set("theme", state.theme);
+        u.hash = "proyectos"; back.href = u.href;
+        back.textContent = state.lang === "en" ? "← Back to website" : "← Volver al sitio";
+      }
+      try { localStorage.setItem("sf-portfolio-lang", state.lang); localStorage.setItem("sf-portfolio-theme", state.theme); } catch (_) {}
+
       btn.innerHTML = GEAR + `<span>${T.btn}</span>`; btn.setAttribute("aria-label", T.btn); btn.setAttribute("aria-haspopup", "dialog"); btn.setAttribute("aria-expanded", String(pop.classList.contains("open")));
       pop.setAttribute("aria-label", T.btn);
       pop.innerHTML = `<div class="cfg-row"><span class="lbl">${T.lang}</span><div class="tog sm"><button type="button" data-lang="es" class="${state.lang === "es" ? "on" : ""}">Español</button><button type="button" data-lang="en" class="${state.lang === "en" ? "on" : ""}">English</button></div></div>` +

@@ -252,3 +252,54 @@ table.data.pick tr.row:hover td:last-child::after,table.data.pick tr.row.on td:l
 
 /* ---------- pie */
 footer.foot{padding:28px 0 40px;color:var(--ink-3);font-size:12.5px;line-height:1.5}
+
+/* Iteración 2 · marco y jerarquía comunes */
+:root{--r-panel:3px;--r-ctl:3px}
+body{font-size:15px;line-height:1.5}
+.topbar{border-bottom-color:var(--line-strong)}
+.topbar .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 24px;padding-top:13px;min-height:0}
+.topbar .brand{font-family:var(--font-sans);font-size:19px;white-space:normal;line-height:1.2;min-width:0;align-self:center}
+.topbar .brand .mark{flex:none;width:25px;height:25px;color:var(--accent)}
+.topbar .brand small{white-space:normal;margin-top:3px}
+.topbar .utils{grid-column:2;grid-row:1;margin:0;justify-content:flex-end;flex-wrap:wrap}
+.topbar .tabs{grid-column:1/-1;grid-row:2;gap:12px;align-self:auto;margin:12px 0 0;padding:0;width:auto;border-top:1px solid var(--line);overflow-x:auto}
+.topbar .tabs button{min-height:44px;padding:0 14px;border-bottom-width:3px;font-size:15px;font-weight:500}
+.topbar .tabs button.on{border-bottom-color:var(--accent);color:var(--ink);font-weight:600}
+.portfolio-return{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;padding:5px 0}
+.portfolio-return:hover{text-decoration:underline;color:var(--accent)}
+.topbar .brand-stack{display:grid;gap:8px;min-width:0;padding-bottom:4px}
+.scenario{gap:12px 24px;padding:16px 0 14px}
+.panel{padding:20px 24px}
+.sec-h{gap:10px 16px;margin-bottom:16px;padding-bottom:10px}
+.sec-h h2{font-size:21px}
+.tog button{min-height:34px;padding:7px 12px;justify-content:center}
+.tog.sm button{min-height:30px;padding:5px 9px}
+.tog button.on,.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tog button.on small,.chip.on .n{color:var(--accent-ink);opacity:.9}
+.btn{min-height:36px}.btn.sm{min-height:32px}.btn.text{min-height:0}
+table.data th{padding:9px 10px;font-size:13px}
+table.data td{padding:9px 10px}
+.key{font-weight:600;line-height:1.15;letter-spacing:-.025em}
+.context,.hint,.note{line-height:1.55}
+@media(max-width:850px){.topbar .wrap{grid-template-columns:minmax(0,1fr);gap:0}.topbar .utils{grid-column:1;grid-row:2;justify-content:flex-start;margin:9px 0 0}.topbar .tabs{grid-row:3;margin-top:9px;gap:3px}.topbar .tabs button{padding:0 10px}.cfg-pop{right:auto;left:0}}
+@media(max-width:640px){.panel{padding:15px 14px}.panel.flush{padding:0}.topbar .brand{font-size:17px}.topbar .brand small{display:none}.topbar .tabs button{font-size:14px}.scenario{gap:12px 16px}.sec-h h2{font-size:19px}}
+
+/* Dark mode R5 · neutral surfaces, accessible semantic states and native controls. */
+:root[data-theme="dark"]{
+  --plane:#12171e;--surface:#1b232d;--surface-2:#25303c;--line:#3b4857;--line-strong:#708296;
+  --ink:#f0f4f8;--ink-2:#d4dde7;--ink-3:#a9b8c8;
+  --pos:#90dfad;--neg:#ffaaa0;--warn:#f1ce84;--est:#92c8f2;
+  --pos-soft:#233d33;--neg-soft:#482d32;--warn-soft:#433822;--est-soft:#293c51;
+  --tip-bg:#e9eff5;--tip-ink:#1b2530;
+  --shadow-float:0 10px 26px rgba(0,0,0,.35);
+}
+:root[data-theme="dark"] select{
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23b9c9da' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] .switch.on i{background:var(--accent-ink)}
+:root[data-theme="dark"] .chip.on .n,:root[data-theme="dark"] .tog button.on small{opacity:1}
+:root[data-theme="dark"] :is(button,a,input,select,summary,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+:root[data-theme="dark"] .topbar .tabs button.on{box-shadow:inset 0 -2px 0 var(--accent);background:var(--accent-soft);color:var(--accent)}
+:root[data-theme="dark"] .chart .grid line{stroke:var(--line);stroke-opacity:.8}
+:root[data-theme="dark"] .chart .axis line{stroke:var(--line-strong)}
+:root[data-theme="dark"] dialog::backdrop{background:rgba(8,11,15,.74)}

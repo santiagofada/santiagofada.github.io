@@ -11,13 +11,25 @@
   const CAT_ORDER = ["pasteleria", "tortas", "salados", "helado", "cafe", "frio"];
   const CAT_ICON = { cafe: "i-cafe", frio: "i-frio", pasteleria: "i-pasteleria", tortas: "i-tortas", salados: "i-salados", helado: "i-helado" };
   const NSAMP = 300;
-
+  // Small café scenario: two neighbourhood branches, smaller daily demand and batches.
+  // Source model/features remain unchanged; output exposure is a scenario assumption.
+  const BRANCHES = META.stores.filter(s=>["centro","costanera"].includes(s.id)).map(s=>({...s,es:s.id==="centro"?"Centro":"Güemes",en:s.id==="centro"?"Centro":"Güemes"}));
+  const BRANCH_IDS = new Set(BRANCHES.map(s=>s.id));
+  const MENU = {"espresso":[3900,1,0.24],"cafe_leche":[4600,1,0.25],"cappuccino":[5200,1,0.25],"te":[3500,1,0.12],"submarino":[5300,1,0.08],"limonada":[4900,1,0.12],"jugo":[5400,1,0.15],"gaseosa":[3200,1,0.07],"coldbrew":[5200,1,0.1],"medialuna":[1800,4,0.13],"chipa":[1900,4,0.1],"scon":[2400,2,0.06],"budin":[3100,1,0.08],"alfajor":[2600,1,0.07],"cookie":[2900,2,0.09],"rogel":[6200,1,0.06],"cheesecake":[6500,1,0.09],"chocotorta":[5900,1,0.06],"tostado":[8000,1,0.16],"miga":[3000,2,0.085],"tarta":[6800,1,0.08]};
+  const active = id => Object.prototype.hasOwnProperty.call(MENU,id);
+  const SERIES = META.series.map((s,si)=>({...s,si})).filter(s=>BRANCH_IDS.has(s.store)&&active(s.product));
+  const scaled = (n,id)=>n==null?n:n*MENU[id][2];
+  const count = (n,id)=>n==null?n:Math.round(scaled(n,id));
+  const prepared = p=>catById[p.cat].produced&&p.id!=="tostado";
+  const promoList = HIST.promos.filter(p=>active(p.product));
+  
   /* ------------------------------------------------------------ estado */
-  const S = { view: "plan", lang: "es", h: 7, sl: 0.85, dest: "all", day: null, scope: "day", sel: null, slManual: null,
+  const S = { view: "plan", lang: "es", h: 7, sl: "cost", dest: "all", day: null, scope: "day", sel: null, slManual: null,
               overrides: { weather: {}, promosOff: {} }, week: BT.origins.length - 1, dest2: "all", wxOpen: null };
   (function fromUrl() {
     const q = new URLSearchParams(location.search);
-    if (q.get("lang") === "en") S.lang = "en";
+    const pref = k => { try { return localStorage.getItem("sf-portfolio-"+k); } catch (_) { return null; } };
+    S.lang = (q.get("lang") || pref("lang")) === "en" ? "en" : "es";
     if (["data", "plan", "track"].includes(q.get("view"))) S.view = q.get("view");
     if ([7, 14, 28].includes(+q.get("h"))) S.h = +q.get("h");
     const sl = q.get("sl"); if (sl === "cost") S.sl = "cost"; else if (/^\d+$/.test(sl || "") && +sl >= 50 && +sl <= 99) S.sl = +sl / 100;
@@ -31,15 +43,19 @@
       if (Object.keys(o).length) S.overrides.weather[ti] = o;
     });
     (q.get("promooff") || "").split(",").forEach(id => { if (/^\d+$/.test(id) && HIST.promos.some(p => p.id === +id)) S.overrides.promosOff[+id] = true; });
-    const d = q.get("dest"); if (d && (d === "all" || META.stores.some(s => s.id === d))) { S.dest = d; S.dest2 = d; }
+    const validDest=d=>d==="all"||BRANCH_IDS.has(d);
+    const d=q.get("dest"), d2=q.get("dest2");
+    if(validDest(d)){S.dest=d;S.dest2=d;} if(validDest(d2))S.dest2=d2;
+    const selected=q.get("selected"); if(selected)S.selId=selected;
+    const manual=q.get("manual"); if(manual!==null&&/^\d+(?:\.\d+)?$/.test(manual)&&+manual>=50&&+manual<=99)S.slManual=+manual/100;
     const w = q.get("week"); if (w !== null && BT.origins[+w]) S.week = +w;
-    if (q.get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+    document.documentElement.dataset.theme = (q.get("theme") || pref("theme")) === "dark" ? "dark" : "light";
     S.about = q.get("about") === "1";
   })();
   function syncUrl() {
     const q = new URLSearchParams();
-    q.set("view", S.view); q.set("h", S.h); q.set("dest", S.view === "track" ? S.dest2 : S.dest); q.set("sl", S.sl === "cost" ? "cost" : Math.round(S.sl * 100));
-    if (S.view === "track") q.set("week", S.week);
+    q.set("view", S.view); q.set("h", S.h); q.set("dest", S.dest); q.set("dest2",S.dest2); q.set("sl", S.sl === "cost" ? "cost" : Math.round(S.sl * 100));
+    q.set("week", S.week); if(S.sel)q.set("selected",String(S.sel.prod.id));else if(S.selId)q.set("selected",S.selId); if(S.slManual!==null)q.set("manual",Math.round(S.slManual*100));
     if (S.scope === "all") q.set("scope", "all");
     if (ctx && S.day !== null && S.day !== ctx.refI) q.set("day", ctx.cal.dates[S.day]);
     const wx = Object.keys(S.overrides.weather).map(ti => { const o = S.overrides.weather[ti]; return META.calendar.dates[+ti] + ":" + (o.tmax !== undefined ? o.tmax : "") + ":" + (o.rain_p !== undefined ? o.rain_p : ""); });
@@ -61,8 +77,10 @@
   const fmtDM = iso => F.date.day(iso);
   const fmtDMY = iso => F.date.medium(iso);
   const name = o => o[S.lang];
-  const storeById = {}; META.stores.forEach(s => storeById[s.id] = s);
-  const prodById = {}; META.products.forEach(p => prodById[p.id] = p);
+  const storeById = {}; BRANCHES.forEach(s => storeById[s.id] = s);
+  const prodById = {}; META.products.filter(p=>active(p.id)).forEach(p => prodById[p.id] = {...p,price:MENU[p.id][0],lot:MENU[p.id][1]});
+  prodById.miga.es="Sándwich de miga · unidad"; prodById.miga.en="Crustless sandwich · unit";
+  prodById.budin.es="Budín de limón · porción"; prodById.budin.en="Lemon loaf · slice";
   const catById = {}; META.categories.forEach(c => catById[c.id] = c);
   const destName = d => d === "all" ? T.dest_all : name(storeById[d]);
   const destLong = d => destName(d) + (d === "all" && T.dest_all_s ? " · " + T.dest_all_s : "");
@@ -73,6 +91,9 @@
     document.documentElement.lang = S.lang;
     document.querySelectorAll("[data-t]").forEach(e => { const v = T[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
     document.querySelectorAll(".tabs button").forEach(b => b.textContent = T["nav_" + b.dataset.view]);
+    $("planPageTitle").textContent = S.lang === "en" ? "Preparation plan" : "Plan de elaboración";
+    $("productionLabel").textContent = S.lang === "en" ? "Recommended availability" : "Disponibilidad recomendada";
+    $("scenarioEditorTitle").textContent = S.lang === "en" ? "Edit demand scenario · promotions and weather" : "Modificar escenario de demanda · promociones y clima";
     $("slQ").setAttribute("data-tip", T.sl_q);
     $("foot").textContent = T.foot;
     $("context").innerHTML = `<span>${T.context}</span><button class="lnk" type="button" id="ctxAbout">${T.ctx_link}</button>`;
@@ -86,7 +107,8 @@
 
   function recompute() {
     ctx = E.buildContext(META, HIST, FUT, S.overrides);
-    fc = E.forecastAll(ctx, MODEL, META.horizon, confirmedMap);
+    const adjust = (c,rows)=>rows.filter(e=>BRANCH_IDS.has(c.series[e.si].store_id)&&active(c.series[e.si].product_id)).map(e=>{const id=c.series[e.si].product_id;return {...e,mu:scaled(e.mu,id),fixed:count(e.fixed,id)};});
+    fc = adjust(ctx,E.forecastAll(ctx,MODEL,META.horizon,confirmedMap));
     tabs = new Array(fc.length);
     byTi = {};
     fc.forEach((e, i) => { e.idx = i; e.sr = ctx.series[e.si]; e.prod = prodById[e.sr.product_id]; e.store = storeById[e.sr.store_id];
@@ -95,14 +117,19 @@
     const items = fc.map((e, i) => ({ tab: tabs[i], ti: e.ti, storeKey: e.sr.store_id, seriesKey: e.si, fixed: e.fixed }));
     samples = E.sampleItems(items, MODEL.corr, NSAMP, 20261116);
     planCache = {};
-    if (!Object.keys(baseMu).length) fc.forEach(e => baseMu[e.si + "|" + e.ti] = e.d);
+    if (!Object.keys(baseMu).length) {
+      const edited=Object.keys(S.overrides.weather).length||Object.keys(S.overrides.promosOff).length;
+      const clean=edited?E.buildContext(META,HIST,FUT,{weather:{},promosOff:{}}):ctx;
+      const base=edited?adjust(clean,E.forecastAll(clean,MODEL,META.horizon,confirmedMap)):fc;
+      base.forEach(e=>baseMu[e.si+"|"+e.ti]=e.fixed===null?e.mu:e.fixed);
+    }
   }
   // demanda típica del mismo día de semana (últimas 4 semanas, demanda estimada), por sucursal y día de semana
   function computeTypical() {
     const n = HIST.recent.dates.length;
-    META.stores.forEach(st => {
+    BRANCHES.forEach(st => {
       const tot = new Float64Array(n), any = new Uint8Array(n);
-      META.series.forEach((s, i) => { if (s.store !== st.id) return; HIST.recent.series[i].demand_est.forEach((v, k) => { if (v !== null) { tot[k] += v; any[k] = 1; } }); });
+      SERIES.forEach(s=>{if(s.store!==st.id)return; HIST.recent.series[s.si].demand_est.forEach((v,k)=>{if(v!==null){tot[k]+=scaled(v,s.product);any[k]=1;}});});
       typical[st.id] = [];
       for (let w = 0; w < 7; w++) { let s = 0, c = 0; for (let k = n - 1; k >= 0 && c < 4; k--) { if (META.calendar.dow[k] !== w || !any[k]) continue; s += tot[k]; c++; } typical[st.id].push(c ? s / c : 0); }
     });
@@ -115,13 +142,13 @@
   }
   function plan(e, slOverride) {
     const sl = slOverride !== undefined ? slOverride : slFor(e);
-    const key = e.idx + "|" + sl;
+    const key = e.idx + "|" + sl + "|" + (S.sl === "cost" && slOverride === undefined ? "cost" : "coverage");
     if (planCache[key]) return planCache[key];
     let r;
     if (e.fixed !== null) r = { Q: e.fixed, es: 0, eo: 0, lo: e.fixed, hi: e.fixed, sl: 1, cov: 1, conf: true };
     else {
-      const tab = tabs[e.idx], produced = catById[e.prod.cat].produced;
-      const costs = S.sl === "cost" ? { cu: e.price * (1 - e.prod.cost), co: e.price * e.prod.cost } : null;
+      const tab = tabs[e.idx], produced = prepared(e.prod);
+      const costs = S.sl === "cost" && slOverride === undefined ? { cu: e.price * (1 - e.prod.cost), co: e.price * e.prod.cost } : null;
       const Q = E.planQuantity(tab, sl, produced ? e.prod.lot : 1, costs);
       r = { Q: Q, es: E.expectedShortage(tab, Q), eo: E.expectedOverage(tab, Q), lo: E.ppfFromTable(tab, 0.1), hi: E.ppfFromTable(tab, 0.9), sl: sl, cov: E.coverageAt(tab, Q), conf: false };
     }
@@ -147,13 +174,13 @@
       const b = h("button", S.sl === v ? "on" : "", `${l}${s ? `<small>${s}</small>` : ""}`); b.onclick = () => { S.sl = v; S.slManual = null; renderPlan(); }; segSL.appendChild(b);
     });
     $("slHint").textContent = S.sl === "cost" ? T.sl_hint_cost : T.sl_hint_fixed(Math.round(S.sl * 100));
-    renderDestChips($("chipsDest"), S.dest, d => { S.dest = d; S.sel = null; renderPlan(); });
+    renderDestChips($("chipsDest"), S.dest, d => { S.dest = d; S.sel = null; S.selId=null; S.slManual=null; renderPlan(); });
   }
   function renderDestChips(container, cur, onpick) {
     container.innerHTML = "";
     const mk = (id, label) => { const b = h("button", "chip" + (cur === id ? " on" : ""), label); b.onclick = () => onpick(id); container.appendChild(b); };
     mk("all", T.dest_all);
-    META.stores.forEach(s => mk(s.id, name(s)));
+    BRANCHES.forEach(s => mk(s.id, name(s)));
   }
   function dayFlags(ti, dest) {
     const c = ctx.cal, f = [];
@@ -161,7 +188,7 @@
     else if (c.is_long_weekend[ti]) f.push({ cls: "hol", icon: "i-flag", t: T.d_lw });
     if (c.special[ti]) f.push({ cls: "hol", icon: "i-gift", t: name(META.special_labels[c.special[ti]]) });
     if (c.is_winter_break[ti] && !c.is_holiday[ti]) f.push({ cls: "", icon: "", t: T.d_wb });
-    const prom = META.products.some(p => ctx.promoM[p.code][ti]);
+    const prom = META.products.some(p => active(p.id)&&ctx.promoM[p.code][ti]);
     if (prom) f.push({ cls: "promo", icon: "i-tag", t: T.d_promo });
     const lead = ti - ctx.origI;
     if (lead > 7) { // más allá del pronóstico: clima típico, solo extremos
@@ -177,7 +204,7 @@
     const mu = es.reduce((a, e) => a + e.d, 0);
     const q = aggQ(es.map(e => e.idx));
     let typ = 0; const w = ctx.cal.dow[ti];
-    META.stores.forEach(s => { if (dest === "all" || dest === s.id) typ += typical[s.id][w]; });
+    BRANCHES.forEach(s => { if ((dest === "all" || dest === s.id) && ctx.open[s.id][ti]) typ += typical[s.id][w]; });
     return { mu: mu, lo: q.q[0], hi: q.q[1], typ: typ, entries: es };
   }
   function renderDays() {
@@ -192,7 +219,7 @@
     stats.forEach((st, k) => {
       const ti = ctx.refI + k, lead = ti - ctx.origI;
       const d = h("div", "day" + (st ? "" : " closed") + (ti === S.day ? " on" : ""));
-      d.dataset.ti = ti; d.setAttribute("role", "button"); d.tabIndex = st ? 0 : -1; if (!st) d.setAttribute("aria-disabled", "true");
+      d.dataset.ti = ti; d.setAttribute("role", "button"); d.setAttribute("aria-pressed",String(ti===S.day)); d.tabIndex = st ? 0 : -1; if (!st) d.setAttribute("aria-disabled", "true");
       const dateLbl = fmtDay(ti).split(" ");
       d.innerHTML = `<div class="d"><span>${dateLbl[0]}</span><b>${dateLbl.slice(1).join(" ")}</b></div>`;
       if (!st) { d.innerHTML += `<div class="u" style="font-size:13px;color:var(--ink-3)">${T.d_closed}</div>`; cont.appendChild(d); return; }
@@ -204,7 +231,7 @@
         <div class="dv ${cls}">${st.typ > 0 ? (pct > 0 ? "+" : "") + fmtPct(pct) : ""}</div>
         <div class="ev">${dayFlags(ti, S.dest).map(f => `<span class="${f.cls}">${f.icon ? ico(f.icon) : ""}${f.t}</span>`).join("")}</div>` +
         (lead <= 7 ? `<button class="wxbtn${edited ? " edited" : ""}${S.wxOpen === ti ? " open" : ""}" type="button" data-ti="${ti}" aria-haspopup="dialog">${rainP >= 0.35 ? ico("i-rain") : ""}${T.wx_btn(Math.round(ctx.weather.tmax_fc[ti]), fmtPct(rainP))}</button>` : "");
-      const pick = () => { S.day = ti; S.sel = null; renderOrder(); renderDist(); document.querySelectorAll("#days .day").forEach(x => x.classList.remove("on")); d.classList.add("on"); syncUrl(); };
+      const pick = () => { S.day = ti; S.sel = null; S.selId=null; S.slManual=null; renderOrder(); renderDist(); document.querySelectorAll("#days .day").forEach(x => {x.classList.remove("on");x.setAttribute("aria-pressed","false");}); d.classList.add("on");d.setAttribute("aria-pressed","true"); syncUrl(); };
       d.addEventListener("click", ev => { if (ev.target.closest(".wxbtn")) { toggleWx(ti); return; } pick(); });
       d.addEventListener("keydown", ev => { if (ev.target !== d) return; if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
       cont.appendChild(d);
@@ -213,24 +240,25 @@
   }
   function renderLead(stats) {
     const entries = horizonEntries();
-    const produced = entries.filter(e => catById[e.prod.cat].produced);
+    const producedEntries = entries.filter(e => prepared(e.prod));
     let Q = 0, es = 0, eo = 0, muP = 0, mu = 0, rev = 0;
     entries.forEach(e => { mu += e.d; rev += e.d * e.price; });
-    produced.forEach(e => { const p = plan(e); Q += p.Q; es += p.es; eo += p.eo; muP += e.d; });
+    producedEntries.forEach(e => { const p = plan(e); Q += p.Q; es += p.es; eo += p.eo; muP += e.d; });
     const q = aggQ(entries.map(e => e.idx)), rq = aggRevenue(entries);
     const a = ctx.cal.dates[ctx.refI], b = ctx.cal.dates[ctx.refI + S.h - 1];
     $("leadEyebrow").textContent = T.lead_eye(destLong(S.dest), F.date.range(a, b), slLabel());
     const leadKey = S.dest + "|" + S.h;
-    $("leadTitle").innerHTML = T.lead_title(fmtInt(Q)) + (prevLead && prevLead.key === leadKey && prevLead.Q !== Q ? `<span class="was">${T.was(fmtInt(prevLead.Q))}</span>` : "");
+    $("leadTitle").innerHTML = `<strong>${fmtInt(Q)}</strong> <span class="production-unit">${T.units}</span>` + (prevLead && prevLead.key === leadKey && prevLead.Q !== Q ? `<span class="was">${T.was(fmtInt(prevLead.Q))}</span>` : "");
     prevLead = { key: leadKey, Q: Q };
-    $("leadText").innerHTML = T.lead_text({ mu: fmtInt(mu), lo: fmtInt(q.q[0]), hi: fmtInt(q.q[1]), rev: fmtMoney(rev), over: fmtInt(eo), short: fmtInt(es), sl: slLabel() });
+    $("productionDetail").textContent = S.lang==="en" ? "Items to have ready for sale" : "Productos a tener disponibles";
+    $("leadText").textContent = S.lang==="en" ? "Preparation targets exclude drinks and toasted sandwiches. Subtract usable stock before making more." : "El plan excluye bebidas y tostados al momento. Descontá el stock aprovechable antes de elaborar.";
     const flags = [];
     let best = null, worst = null;
     stats.forEach((st, k) => { if (!st || st.typ <= 0) return; const p = st.mu / st.typ - 1; if (!best || p > best.p) best = { p, ti: ctx.refI + k }; if (!worst || p < worst.p) worst = { p, ti: ctx.refI + k }; });
     if (best && best.p > 0.05) flags.push(`<span>${T.flag_peak(fmtDayMon(best.ti), fmtInt(best.p * 100))}</span>`);
     if (worst && worst.p < -0.05) flags.push(`<span>${T.flag_low(fmtDayMon(worst.ti), fmtInt(-worst.p * 100))}</span>`);
     let nh = 0, nr = 0; const promos = new Set();
-    for (let k = 1; k <= S.h; k++) { const ti = ctx.origI + k; if (ctx.cal.is_holiday[ti]) nh++; if (k <= 7 && ctx.weather.rain_p[ti] >= 0.5) nr++; META.products.forEach(p => { if (ctx.promoM[p.code][ti]) promos.add(p.code); }); }
+    for (let k = 1; k <= S.h; k++) { const ti = ctx.origI + k; if (ctx.cal.is_holiday[ti]) nh++; if (k <= 7 && ctx.weather.rain_p[ti] >= 0.5) nr++; META.products.forEach(p => { if(active(p.id)&&ctx.promoM[p.code][ti])promos.add(p.code); }); }
     if (nh) flags.push(`<span>${T.flag_hol(nh)}</span>`);
     if (promos.size) flags.push(`<span>${T.flag_promo(promos.size)}</span>`);
     if (nr) flags.push(`<span>${T.flag_rain(nr)}</span>`);
@@ -239,7 +267,8 @@
     $("leadFlags").innerHTML = flags.join(" "); // oculto: el calendario ya muestra estas marcas
     const tiles = $("planTiles"); tiles.innerHTML = "";
     const tile = (k, v, s, cls) => { const d = h("div", "tile" + (cls ? " " + cls : ""), `<span class="k">${k}</span><span class="v">${v}</span><span class="s">${s}</span>`); tiles.appendChild(d); };
-    tile(T.t_rev, fmtMoney(rev), `${fmtMoney(rq.q10)} – ${fmtMoney(rq.q90)}`);
+    tile(T.t_demand, fmtInt(mu)+" <small>"+T.units+"</small>", `${fmtInt(q.q[0])}–${fmtInt(q.q[1])} · 80 %`);
+    tile(S.lang==="en"?"Potential sales":"Ventas potenciales",fmtMoney(rev),`${fmtMoney(rq.q10)} – ${fmtMoney(rq.q90)} · 80 %`);
     tile(T.t_short, `${fmtInt(es)} <small>${T.units}</small>`, T.t_short_s(fmtPct(muP > 0 ? es / muP : 0, 1)));
     tile(T.t_over, `${fmtInt(eo)} <small>${T.units}</small>`, T.t_over_s(fmtPct(Q > 0 ? eo / Q : 0, 1)));
   }
@@ -251,7 +280,7 @@
       r.mu += e.d; r.Q += p.Q; r.es += p.es; r.eo += p.eo; r.idxs.push(e.idx); r.entries.push(e); r.conf = r.conf && p.conf; r.covSum += p.cov; r.n++; r.kg += p.Q * (e.prod.kg || 0);
     });
     const rows = Object.values(byProd).map(r => { const q = r.conf ? { q: [r.Q, r.Q] } : aggQ(r.idxs); r.lo = q.q[0]; r.hi = q.q[1]; r.cov = r.covSum / r.n; return r; });
-    rows.sort((a, b) => CAT_ORDER.indexOf(a.prod.cat) - CAT_ORDER.indexOf(b.prod.cat) || b.mu - a.mu);
+    rows.sort((a,b)=>Number(prepared(b.prod))-Number(prepared(a.prod))||CAT_ORDER.indexOf(a.prod.cat)-CAT_ORDER.indexOf(b.prod.cat)||b.mu-a.mu);
     return rows;
   }
   function renderOrder() {
@@ -260,15 +289,19 @@
     $("orderTitle").textContent = S.scope === "day" ? T.order_title_day(fmtDayMon(S.day)) : T.order_title_all(S.h);
     $("orderSub").textContent = (S.scope === "day" ? T.order_sub_day : T.order_sub_all)(destLong(S.dest), slLabel());
     const rows = orderRows();
-    const tb = $("orderTable"); tb.innerHTML = "";
+    const tb = $("orderTable"), detail = $("distPanel"); if (tb.contains(detail)) document.querySelector("#view-plan aside.side").appendChild(detail); tb.innerHTML = "";
     const showSl = S.sl === "cost";
     const thead = h("thead", "", `<tr><th>${T.c_product}</th><th class="r">${T.c_mu}</th><th class="r">${T.c_range}</th><th class="r">${T.c_qty}</th><th class="r">${T.c_short}</th><th class="r">${T.c_over}</th>${showSl ? `<th class="r">${T.c_sl}</th>` : ""}</tr>`);
     tb.appendChild(thead);
     const tbody = h("tbody");
     let lastGroup = null, kg = 0;
-    if (!S.sel && rows.length) { const r0 = rows[0]; S.sel = pickEntry(r0); }
+    const requested=S.selId || (S.sel && String(S.sel.prod.id));
+    const selectedRow=rows.find(r=>String(r.prod.id)===requested);
+    S.sel=selectedRow?pickEntry(selectedRow):rows.length?pickEntry(rows[0]):null;
+    if(requested&&!selectedRow)S.slManual=null;
+    S.selId=null;
     rows.forEach(r => {
-      const produced = catById[r.prod.cat].produced;
+      const produced = prepared(r.prod);
       const grp = r.conf && r.prod.wholesale && S.dest === "mayorista" ? T.g_wholesale_conf : produced ? T.g_produced : T.g_local;
       if (grp !== lastGroup) { tbody.appendChild(h("tr", "grp", `<td colspan="${showSl ? 7 : 6}">${grp}</td>`)); lastGroup = grp; }
       const tr = h("tr", "row" + (S.sel && S.sel.prod.id === r.prod.id ? " sel" : "")); tr.tabIndex = 0;
@@ -278,7 +311,7 @@
         <td class="r c3 num"><span class="qty">${produced || r.conf ? fmtInt(r.Q) : "—"}</span></td>
         <td class="r c5 num">${produced && !r.conf ? fmt1(r.es) : "—"}</td><td class="r c5 num">${produced && !r.conf ? fmt1(r.eo) : "—"}</td>
         ${showSl ? `<td class="r c5 num">${r.conf || !produced ? "—" : fmtPct(r.cov)}</td>` : ""}`;
-      const pick = () => { S.sel = pickEntry(r); S.slManual = null; renderOrder(); renderDist(); };
+      const pick = () => { S.sel = pickEntry(r); S.selId=null; S.slManual = null; renderOrder(); renderDist(); syncUrl(); };
       tr.onclick = pick; tr.onkeydown = ev => { if (ev.target !== tr) return; if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } };
       tbody.appendChild(tr);
       kg += r.kg;
@@ -317,16 +350,17 @@
     $("distSub").textContent = T.dist_sub(name(dist.prod), fmtDayMon(dist.ti), name(dist.store));
     if (dist.fixed !== null) { cont.innerHTML = `<p class="note">${T.conf_dist}</p>`; side.innerHTML = `<div class="big">${fmtInt(dist.fixed)}<small> ${T.units}</small></div>`; $("distLot").textContent = ""; return; }
     const sl = S.slManual !== null ? S.slManual : slFor(dist);
-    const produced = catById[dist.prod.cat].produced;
+    const produced = prepared(dist.prod);
     const tab = tabs[dist.idx];
+    if(!produced){$("distTitle").textContent=name(dist.prod); cont.innerHTML=`<p class="note">${S.lang==="en"?"Made to order; not included in the preparation plan.":"Preparación al momento; no se incluye en el plan de elaboración."}</p>`;side.innerHTML=`<div class="kv"><span>${T.exp_lbl}</span><b>${fmt1(dist.mu)}</b></div><div class="kv"><span>${T.c_range} · 80 %</span><b>${fmtInt(E.ppfFromTable(tab,.1))}–${fmtInt(E.ppfFromTable(tab,.9))}</b></div>`;$("distLot").textContent="";return;}
     const cu = dist.price * (1 - dist.prod.cost), co = dist.price * dist.prod.cost;
     const Q = E.planQuantity(tab, sl, produced ? dist.prod.lot : 1, (S.slManual === null && S.sl === "cost") ? { cu: cu, co: co } : null);
     const cov = E.coverageAt(tab, Q);
     const es = E.expectedShortage(tab, Q), eo = E.expectedOverage(tab, Q);
     const cost = es * cu + eo * co;
-    const crit = Math.min(0.98, Math.max(0.02, E.criticalRatio(dist.price, dist.prod.cost)));
+    
     $("distTitle").textContent = T.dist_title(fmtInt(Q), fmt1(dist.mu));
-    $("distLot").textContent = T.cost_opt(Math.round(crit * 100), produced ? dist.prod.lot : 1);
+    $("distLot").textContent = (S.slManual===null && S.sl==="cost") ? (S.lang==="en"?"Quantity with lowest expected cost.": "Cantidad de menor costo esperado.") : (S.lang==="en"?"Quantity at the selected coverage.":"Cantidad según la cobertura seleccionada.");
     const x0 = Math.max(0, E.ppfFromTable(tab, 0.001) - 1), x1 = Math.max(E.ppfFromTable(tab, 0.999) + 1, Q + 1);
     const W = 600, H = 220, pl = 40, pr = 12, pt = 18, pb = 30, cw = W - pl - pr, ch = H - pt - pb;
     let pmax = 0; for (let d = x0; d <= x1; d++) pmax = Math.max(pmax, tab.pmf[d] || 0);
@@ -357,7 +391,7 @@
       <div class="kv ex"><span>${T.over_lbl}</span><b>${fmt1(eo)}</b></div>
       <div class="kv"><span>${T.cost_lbl}</span><b>${fmtMoney(cost)}</b></div>
       <button class="btn sm" id="useSl" style="margin-top:8px;align-self:flex-start">${T.use_sl}</button>`;
-    $("slRange").oninput = ev => { S.slManual = (+ev.target.value) / 100; renderDist(); };
+    $("slRange").oninput = ev => { S.slManual = (+ev.target.value) / 100; renderDist(); syncUrl(); };
     $("useSl").onclick = () => { S.sl = S.slManual !== null ? S.slManual : sl; S.slManual = null; renderPlan(); };
   }
   /* escenario: editores de clima (popover por día) y promociones */
@@ -376,18 +410,17 @@
       row.appendChild(d);
     }
     const pl = $("promoList"); pl.innerHTML = "";
-    HIST.promos.filter(p => p.planned).forEach(p => {
+    promoList.filter(p => p.planned).forEach(p => {
       const on = !S.overrides.promosOff[p.id];
       const d = h("div", "promo", `<svg class="ic" style="color:var(--c-${prodById[p.product].cat})"><use href="#${CAT_ICON[prodById[p.product].cat]}"/></svg><div class="t"><b>${name(prodById[p.product])} · ${T.promo_kind[p.kind] || p.kind}</b><span>${T.promo_dates(fmtDM(p.start), fmtDM(p.end))}</span></div><button class="switch${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${name(prodById[p.product])}"><i></i></button>`);
       d.querySelector("button").onclick = () => { if (on) S.overrides.promosOff[p.id] = true; else delete S.overrides.promosOff[p.id]; recompute(); renderPlan(); };
       pl.appendChild(d);
     });
-    const pe = MODEL.summary.promo_effect;
-    $("promoHint").innerHTML = T.promo_hint(pe && pe.lift_ratio ? fmt1(Math.round(pe.lift_ratio * 100) / 100) : "—");
+    $("promoHint").textContent = S.lang==="en"?"Enable or disable planned promotions to compare demand.":"Activá o desactivá las promociones previstas para comparar la demanda.";
     let cur = 0, base = 0;
     fc.forEach(e => { if (e.h <= S.h && inDest(e, S.dest)) { cur += e.d; base += baseMu[e.si + "|" + e.ti] !== undefined ? baseMu[e.si + "|" + e.ti] : e.d; } });
     const edited = Object.keys(S.overrides.weather).length || Object.keys(S.overrides.promosOff).length;
-    $("scNote").innerHTML = edited ? T.sc_note_delta(fmt1(Math.round((cur / base - 1) * 1000) / 10), (cur - base >= 0 ? "+" : "") + fmtInt(cur - base), S.h) : T.sc_note_base;
+    $("scNote").innerHTML = edited && base>0 ? T.sc_note_delta(fmt1(Math.round((cur / base - 1) * 1000) / 10), (cur - base >= 0 ? "+" : "") + fmtInt(cur - base), S.h) : T.sc_note_base;
     $("scReset").onclick = () => { S.overrides = { weather: {}, promosOff: {} }; S.wxOpen = null; recompute(); renderPlan(); };
     if (S.wxOpen !== null) openWx(S.wxOpen);
   }
@@ -412,8 +445,8 @@
   function buildCsv() {
     const sep = ",", lines = [["destination", "date", "product", "category", "expected_demand", "p10", "p90", "produce", "exp_shortage", "exp_surplus", "coverage_at_qty", "confirmed"].join(sep)];
     fc.filter(e => e.h <= S.h && inDest(e, S.dest)).sort((a, b) => a.ti - b.ti || a.sr.store_code - b.sr.store_code || CAT_ORDER.indexOf(a.prod.cat) - CAT_ORDER.indexOf(b.prod.cat)).forEach(e => {
-      const p = plan(e), produced = catById[e.prod.cat].produced;
-      lines.push([e.store.id, ctx.cal.dates[e.ti], `"${e.prod[S.lang]}"`, e.prod.cat, e.d.toFixed(2), p.lo, p.hi, produced || p.conf ? p.Q : "", produced && !p.conf ? p.es.toFixed(2) : "", produced && !p.conf ? p.eo.toFixed(2) : "", produced && !p.conf ? p.cov.toFixed(3) : "", p.conf ? 1 : 0].join(sep));
+      const p = plan(e), produced = prepared(e.prod);
+      lines.push([`"${name(e.store)}"`, ctx.cal.dates[e.ti], `"${e.prod[S.lang]}"`, e.prod.cat, e.d.toFixed(2), p.lo, p.hi, produced || p.conf ? p.Q : "", produced && !p.conf ? p.es.toFixed(2) : "", produced && !p.conf ? p.eo.toFixed(2) : "", produced && !p.conf ? p.cov.toFixed(3) : "", p.conf ? 1 : 0].join(sep));
     });
     return lines.join("\n");
   }
@@ -439,7 +472,8 @@
     const originIdx = META.calendar.dates.indexOf(o.origin);
     for (let k = 0; k < r.s.length; k++) {
       const si = r.s[k], s = META.series[si];
-      const row = { si: si, h: r.h[k], mu: r.mu[k], phi: r.phi[k], sn: r.sn[k], a4: r.a4[k], y: r.y[k], sales: r.sales[k], so: r.so[k], store: s.store, prod: prodById[s.product],
+      if(!BRANCH_IDS.has(s.store)||!active(s.product))continue;
+      const row = { si: si, h: r.h[k], mu: scaled(r.mu[k],s.product), phi: r.phi[k], sn: scaled(r.sn[k],s.product), a4: scaled(r.a4[k],s.product), y: Math.max(count(r.sales[k],s.product),scaled(r.y[k],s.product)), sales: count(r.sales[k],s.product), so: r.so[k], store: s.store, prod: prodById[s.product],
                     date: isoAdd(o.origin, r.h[k]), ti: originIdx >= 0 ? originIdx + r.h[k] : null };
       row.price = s.is_wholesale ? row.prod.wholesale_price : row.prod.price;
       out.push(row);
@@ -487,21 +521,17 @@
     const tb = h("tbody");
     prows.forEach(p => { const dcls = Math.abs(p.dev) < 0.1 ? "" : Math.abs(p.dev) < 0.25 ? "warn" : "neg"; tb.appendChild(h("tr", "", `<td><div class="pname"><span class="cdot c-${p.prod.cat}"></span>${name(p.prod)}</div></td><td class="r num">${fmtInt(p.fcU)}</td><td class="r num">${fmtInt(p.soldU)}</td><td class="r num ${dcls}">${p.dev > 0 ? "+" : ""}${fmtPct(p.dev)}</td><td class="r num">${p.n - p.so ? fmtInt(p.inr) + "/" + fmtInt(p.n - p.so) : "—"}</td><td class="r">${p.so ? `<span class="neg">${T.so_days(p.so)}</span>` : "—"}</td>`)); });
     dt.appendChild(tb);
-    const sm = MODEL.summary;
-    $("scoreSub").textContent = T.score_sub(BT.origins.length, fmtDM(sm.test[0]), fmtDMY(sm.test[1]));
-    const st = $("scoreTable"); st.innerHTML = `<thead><tr><th>${T.c_hz}</th><th class="r">${T.c_model}</th><th class="r">${T.c_manual}</th><th class="r">${T.c_naive}</th></tr></thead>`;
-    const stb = h("tbody");
-    const srow = (lbl, m, bold) => stb.appendChild(h("tr", "", `<td${bold ? ' style="font-weight:500"' : ""}>${lbl}</td><td class="r num"${bold ? ' style="font-weight:600"' : ""}>${fmtPct(m.wape_model, 1)}</td><td class="r num">${fmtPct(m.wape_avg4, 1)}</td><td class="r num">${fmtPct(m.wape_snaive, 1)}</td>`));
-    srow(T.row_all, sm.overall, true);
-    Object.keys(sm.by_hbucket).forEach(k => srow(T.hz_lbl[+k], sm.by_hbucket[k]));
-    if (sm.by_daytype.holiday_special) srow(T.row_special, sm.by_daytype.holiday_special);
-    if (sm.by_daytype.normal) srow(T.row_normal, sm.by_daytype.normal);
-    st.appendChild(stb);
-    const ct = $("covTable"); ct.innerHTML = `<thead><tr><th>${T.c_level}</th><th class="r">${T.c_cov}</th><th class="r">${T.c_sumq}</th></tr></thead>`;
-    const ctb = h("tbody");
-    ctb.appendChild(h("tr", "", `<td>${T.lvl.plant_product_day.split(" · ")[0]} · ${S.lang === "es" ? "día · destino" : "day · destination"}</td><td class="r num">${fmtPct(sm.overall.cov80)}</td><td class="r num">—</td>`));
-    sm.aggregate_coverage.forEach(a => ctb.appendChild(h("tr", "", `<td>${T.lvl[a.level] || a.level}</td><td class="r num">${fmtPct(a.cov_samples)}</td><td class="r num">${fmtPct(a.cov_sum_quantiles)}</td>`)));
-    ct.appendChild(ctb);
+    const sm=MODEL.summary;
+    $("scoreSub").textContent=T.score_sub(BT.origins.length,fmtDM(sm.test[0]),fmtDMY(sm.test[1]));
+    const review=BT.origins.flatMap((_,idx)=>trackRows(idx)).filter(r=>!r.so&&(S.dest2==="all"||r.store===S.dest2));
+    const score=rr=>{const y=sum(rr,r=>r.sales);return y?[sumAbs(rr,r=>r.mu-r.sales)/y,sumAbs(rr,r=>r.a4-r.sales)/y,sumAbs(rr,r=>r.sn-r.sales)/y]:[null,null,null];};
+    const st=$("scoreTable");st.innerHTML=`<thead><tr><th>${T.c_hz}</th><th class="r">${T.c_model}</th><th class="r">${T.c_manual}</th><th class="r">${T.c_naive}</th></tr></thead>`;
+    const tbody=h("tbody");
+    const srow=(label,rr)=>tbody.appendChild(h("tr","",`<td>${label}</td>${score(rr).map(v=>`<td class="r num">${v===null?"—":fmtPct(v,1)}</td>`).join("")}`));
+    srow(T.row_all,review);
+    [[1,3],[4,7],[8,14],[15,28]].forEach(([lo,hi],idx)=>srow(T.hz_lbl[idx],review.filter(r=>r.h>=lo&&r.h<=hi)));
+    st.appendChild(tbody);
+    $("covTable").innerHTML=`<thead><tr><th>${S.lang==="en"?"Selected week":"Semana seleccionada"}</th><th class="r">${T.c_cov}</th></tr></thead><tbody><tr><td>${S.lang==="en"?"Product · branch · day":"Producto · sucursal · día"}</td><td class="r num">${Number.isFinite(cov)?fmtPct(cov):"—"}</td></tr></tbody>`;
     $("trackNote").textContent = T.track_note;
     syncUrl();
   }
@@ -531,40 +561,41 @@
 
   /* ------------------------------------------------------------ vista datos */
   function renderData() {
-    const s = PAT.sources;
-    $("dataPeriod").textContent = T.data_period(fmtDMY(s.first), fmtDMY(s.last));
-    const src = $("sources"); src.innerHTML = "";
-    const card = (k, v, sub) => src.appendChild(h("div", "src", `<div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div>`));
-    card(T.s_sales, T.s_sales_v(fmtInt(s.rows), s.series), T.s_sales_s(fmtInt(s.days), s.stores));
-    card(T.s_cat, T.s_cat_v(s.products, META.categories.length), T.s_cat_s(s.price_lists));
-    card(T.s_cal, T.s_cal_v(s.holidays), T.s_cal_s);
-    card(T.s_wx, T.s_wx_v(fmtInt(s.weather_days)), T.s_wx_s);
-    card(T.s_promo, T.s_promo_v(s.promos, s.promos_planned), T.s_promo_s);
-    card(T.s_whs, T.s_whs_v(s.confirmed_orders), T.s_whs_s);
-    const dates = HIST.dates, weeks = [];
-    let cur = null;
-    dates.forEach((d, i) => { const dt = new Date(d + "T00:00:00Z"); const wk = Math.floor((dt.getTime() / 86400000 + 3) / 7); if (!cur || cur.wk !== wk) { cur = { wk: wk, start: d, units: 0, byStore: {} }; weeks.push(cur); }
-      META.stores.forEach(st => { const u = HIST.daily[st.id].units[i]; if (u !== null) { cur.units += u; cur.byStore[st.id] = (cur.byStore[st.id] || 0) + u; } }); });
-    const full = weeks.slice(1, -1);
-    $("histLegend").innerHTML = META.stores.map((st, i) => `<span><i style="background:${STORE_COLORS[i]}"></i>${name(st)}</span>`).join("") + `<span><i class="dash" style="color:var(--ink-3)"></i>${T.lg_price}</span>`;
-    drawHistChart($("histChart"), full);
-    const ins = $("insights"); ins.innerHTML = "";
-    const box = (title, sub, body) => { const d = h("section", "panel insight", `<h3>${title}</h3><p class="s">${sub}</p>`); d.appendChild(body); ins.appendChild(d); return d; };
-    const wd = h("div", "", ""); wd.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 18px";
-    META.stores.forEach(st => { const p = PAT.weekday_profile[st.id]; if (!p) return; const mx = Math.max(...p.profile.filter(v => v !== null)); const b = h("div", "", `<div class="small" style="font-weight:500;margin-bottom:4px">${name(st)} <span class="tiny">${fmtInt(p.mean_units)} ${T.units}/${S.lang === "es" ? "día" : "day"}</span></div>`);
-      const bars = h("div", "minibars"); p.profile.forEach((v, i) => { const x = h("div", v === null ? "off" : ""); x.style.height = (v === null ? 6 : Math.max(6, 100 * v / mx)) + "%"; x.title = v === null ? T.d_closed : fmtPct(v - 1); x.innerHTML = `<span>${T.dows[i].slice(0, 1)}</span>`; bars.appendChild(x); }); b.appendChild(bars); b.style.paddingBottom = "16px"; wd.appendChild(b); });
-    box(T.i_wd_h, T.i_wd_s, wd);
-    box(T.i_season_h, T.i_season_s, seasonChart());
-    box(T.i_rain_h, T.i_rain_s, ratioBars(META.stores.filter(st => st.kind === "store").map(st => ({ label: name(st), v: PAT.rain_effect[st.id].ratio }))));
-    const hol = META.stores.filter(st => PAT.holiday_effect[st.id] && PAT.holiday_effect[st.id].holiday !== null).map(st => ({ label: name(st), v: PAT.holiday_effect[st.id].holiday, v2: PAT.holiday_effect[st.id].long_weekend }));
-    box(T.i_hol_h, T.i_hol_s, ratioBars(hol, [T.d_hol, T.d_lw]));
-    const sp = Object.keys(PAT.special_effect).map(code => ({ label: name(META.special_labels[code]), v: PAT.special_effect[code].tortas, v2: PAT.special_effect[code].pasteleria })).sort((a, b) => b.v - a.v);
-    box(T.i_sp_h, T.i_sp_s, ratioBars(sp, [name(catById.tortas), name(catById.pasteleria)]));
-    const inf = PAT.inflation, last = inf.revenue_idx.length - 1;
-    box(T.i_inf_h, T.i_inf_s(fmtInt((inf.revenue_idx[last] - 1) * 100), fmtInt((inf.units_idx[last] - 1) * 100)), inflationChart());
-    const so = PAT.stockouts;
-    box(T.i_so_h, T.i_so_s(fmtPct(so.rate, 1), fmtPct(so.holiday_special, 1), fmtPct(so.normal, 1), fmtPct(so.lost_share, 1)),
-        ratioBars(Object.keys(so.by_cat).map(c => ({ label: name(catById[c]), v: so.by_cat[c] })), null, true));
+    const dates=HIST.recent.dates, en=S.lang==="en", src=$("sources");
+    const daily=Object.fromEntries(BRANCHES.map(st=>[st.id,dates.map(()=>null)]));
+    let rows=0;
+    SERIES.forEach(s=>HIST.recent.series[s.si].sales.forEach((v,k)=>{
+      if(v===null)return; rows++;daily[s.store][k]=(daily[s.store][k]??0)+count(v,s.product);
+    }));
+    $("dataPeriod").textContent=T.data_period(fmtDMY(dates[0]),fmtDMY(dates.at(-1)));
+    src.innerHTML="";
+    const card=(k,v,sub)=>src.appendChild(h("div","src",`<div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div>`));
+    card(T.s_sales,T.s_sales_v(fmtInt(rows),SERIES.length),T.s_sales_s(fmtInt(dates.length),BRANCHES.length));
+    card(T.s_cat,T.s_cat_v(Object.keys(MENU).length,new Set(Object.values(prodById).map(p=>p.cat)).size),en?"Current menu and indicative prices":"Carta y precios de referencia");
+    card(T.s_promo,T.s_promo_v(promoList.filter(p=>p.start<=dates.at(-1)&&p.end>=dates[0]).length,promoList.filter(p=>p.planned).length),T.s_promo_s);
+    const weeks=[];let cur;
+    dates.forEach((d,k)=>{
+      const wk=Math.floor((new Date(d+"T00:00:00Z").getTime()/86400000+3)/7);
+      if(!cur||cur.wk!==wk){cur={wk,start:d,units:0,byStore:{}};weeks.push(cur);}
+      BRANCHES.forEach(st=>{const u=daily[st.id][k];if(u!==null){cur.units+=u;cur.byStore[st.id]=(cur.byStore[st.id]||0)+u;}});
+    });
+    $("histLegend").innerHTML=BRANCHES.map((st,k)=>`<span><i style="background:${STORE_COLORS[k]}"></i>${name(st)}</span>`).join("")+`<span><i class="dash" style="color:var(--ink-3)"></i>${T.lg_price}</span>`;
+    drawHistChart($("histChart"),weeks);
+    const ins=$("insights");ins.replaceChildren();
+    const box=(title,sub,body)=>{const d=h("section","panel insight",`<h3>${title}</h3><p class="s">${sub}</p>`);d.appendChild(body);ins.appendChild(d);};
+    const wd=h("div","");wd.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 18px";
+    const mean=vs=>vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:0;
+    BRANCHES.forEach(st=>{
+      const values=daily[st.id],avg=mean(values.filter(v=>v!==null)),byDay=Array.from({length:7},(_,d)=>values.filter((v,k)=>v!==null&&META.calendar.dow[k]===d));
+      const profile=byDay.map(v=>v.length?mean(v)/Math.max(1,avg):null),mx=Math.max(1,...profile.filter(v=>v!==null));
+      const b=h("div","",`<div class="small" style="font-weight:500;margin-bottom:4px">${name(st)} <span class="tiny">${fmtInt(avg)} ${T.units}/${en?"day":"día"}</span></div>`);
+      const bars=h("div","minibars");profile.forEach((v,k)=>{const x=h("div",v===null?"off":"");x.style.height=(v===null?6:Math.max(6,100*v/mx))+"%";x.title=v===null?T.d_closed:fmtPct(v-1);x.innerHTML=`<span>${T.dows[k].slice(0,1)}</span>`;bars.appendChild(x);});b.appendChild(bars);b.style.paddingBottom="16px";wd.appendChild(b);
+    });
+    box(T.i_wd_h,T.i_wd_s,wd);
+    const categories=Object.values(prodById).reduce((acc,p)=>(acc[p.cat]=0,acc),{});
+    SERIES.forEach(s=>{const cat=prodById[s.product].cat;HIST.recent.series[s.si].sales.forEach(v=>{if(v!==null)categories[cat]+=count(v,s.product);});});
+    const total=Object.values(categories).reduce((a,b)=>a+b,0);
+    box(en?"Sales mix":"Composición de ventas",en?"Share of items sold over the displayed period.":"Participación en unidades vendidas durante el período.",ratioBars(Object.entries(categories).sort((a,b)=>b[1]-a[1]).map(([c,v])=>({label:name(catById[c]),v:total?v/total:0})),null,true));
   }
   const STORE_COLORS = ["var(--c-cafe)", "var(--c-tortas)", "var(--c-helado)", "var(--c-frio)", "var(--c-salados)"];
   function drawHistChart(cont, weeks) {
@@ -572,9 +603,9 @@
     const maxV = Math.max(...weeks.map(w => w.units)) * 1.05;
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
     const g = el("g", { class: "grid" }, svg);
-    for (let k = 0; k <= 4; k++) { const y = pt + ch - ch * k / 4; el("line", { x1: pl, x2: W - pr, y1: y, y2: y }, g); el("text", { x: pl - 6, y: y + 4, "text-anchor": "end", class: "lbl", fill: "var(--ink-3)", "font-weight": 400 }, svg, fmtInt(maxV * k / 4 / 1000) + "k"); }
+    for (let k = 0; k <= 4; k++) { const y = pt + ch - ch * k / 4; el("line", { x1: pl, x2: W - pr, y1: y, y2: y }, g); el("text", { x: pl - 6, y: y + 4, "text-anchor": "end", class: "lbl", fill: "var(--ink-3)", "font-weight": 400 }, svg, fmtInt(maxV*k/4)); }
     const n = weeks.length, xOf = i => pl + cw * i / (n - 1), yOf = v => pt + ch - v / maxV * ch;
-    const order = META.stores.map(s => s.id);
+    const order = BRANCHES.map(s => s.id);
     const cum = weeks.map(() => 0);
     order.forEach((sid, si) => {
       let top = "", bottom = "";
@@ -582,7 +613,7 @@
       el("path", { d: top + bottom + "Z", fill: STORE_COLORS[si], opacity: .8 }, svg);
     });
     HIST.price_changes.forEach(d => { if (d <= weeks[0].start || d > weeks[n - 1].start) return; let i = weeks.findIndex(w => w.start > d); if (i < 1) return; const x = xOf(i - 1); el("line", { x1: x, x2: x, y1: pt, y2: pt + ch, stroke: "var(--ink-3)", "stroke-dasharray": "3 4", opacity: .7 }, svg); });
-    weeks.forEach((w, i) => { if (w.start.slice(5, 7) === "01" && +w.start.slice(8, 10) <= 7) el("text", { x: xOf(i), y: H - 8, class: "lbl", fill: "var(--ink-2)", "font-weight": 400 }, svg, w.start.slice(0, 4)); });
+    weeks.forEach((w,i)=>{if(i%4===0||i===weeks.length-1)el("text",{x:xOf(i),y:H-8,class:"lbl",fill:"var(--ink-2)","text-anchor":i===0?"start":i===weeks.length-1?"end":"middle","font-weight":400},svg,fmtDM(w.start));});
     cont.innerHTML = ""; cont.appendChild(svg);
   }
   function seasonChart() {
@@ -636,19 +667,25 @@
 
   /* ------------------------------------------------------------ cómo funciona */
   function renderAbout() {
-    const sm = MODEL.summary;
-    const m = { series: META.series.length, ntrees: MODEL.n_trees, train_end: fmtDMY(sm.train_end), test0: fmtDM(sm.test[0]), test1: fmtDMY(sm.test[1]),
-                cov: fmtPct(sm.overall.cov80), wape: fmtPct(sm.overall.wape_model, 1), wape_a4: fmtPct(sm.overall.wape_avg4, 1), wape_sn: fmtPct(sm.overall.wape_snaive, 1),
-                bias: (sm.overall.bias_model > 0 ? "+" : "") + fmtPct(sm.overall.bias_model, 1), n_imp: fmtInt(sm.censoring.n_imputed) };
-    $("methodList").innerHTML = T.m_items(m).map(x => `<li>${x}</li>`).join("");
-    $("dataNote").textContent = T.data_note({ stores: META.stores.length, products: META.products.length, days: fmtInt(PAT.sources.days) });
+    const en=S.lang==="en";
+    const items=en?[
+      "Forecasts use the fitted LightGBM model with a reduced menu and product-specific demand factors.",
+      "Prediction intervals and preparation quantities are recalculated from the adjusted negative-binomial distribution.",
+      "Historical comparisons are recalculated on the adjusted sales and forecasts; this is not independent model validation."
+    ]:[
+      "El pronóstico utiliza el modelo LightGBM de origen con una carta reducida y factores de demanda específicos por producto.",
+      "Los intervalos y las cantidades de elaboración se recalculan a partir de la distribución binomial negativa ajustada.",
+      "El seguimiento se recalcula sobre las ventas y pronósticos ajustados; no constituye una validación independiente del modelo."
+    ];
+    $("methodList").innerHTML=items.map(x=>`<li>${x}</li>`).join("");
+    $("dataNote").textContent=T.data_note({stores:BRANCHES.length,products:Object.keys(MENU).length,days:fmtInt(HIST.recent.dates.length)});
   }
 
   /* ------------------------------------------------------------ navegación */
   function showView(v) {
     S.view = v; closeWx();
     document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "view-" + v));
-    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+    document.querySelectorAll(".tabs button").forEach(b => {const active=b.dataset.view===v;b.classList.toggle("on",active);b.setAttribute("aria-current",active?"page":"false");});
     if (v === "plan") renderPlan(); else if (v === "track") renderTrack(); else renderData();
     syncUrl();
     window.scrollTo({ top: 0 });
