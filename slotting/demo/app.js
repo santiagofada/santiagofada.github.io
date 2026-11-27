@@ -256,6 +256,7 @@ const S = {
   view: VIEWS.includes(Q.get("view")) ? Q.get("view") : "ops",
   lang: (Q.get("lang") || pref("lang")) === "en" ? "en" : "es",
   target: Q.get("target") !== "0",
+  tour: Q.get("tour") === "1",
   trip: 0, playing: false, selTrip: Math.max(0,Math.min(100000,Math.floor(Number(Q.get("trip"))||0))),
 };
 let D = null, L = null, G = null, COST = null, SKU_NUM = null, SKU_FAM = null, AISLE_OF_BAY = null;
@@ -283,6 +284,7 @@ const delta = (v, b, lowGood, label, baseTxt) => { // flecha + porcentaje, nunca
 };
 function syncURL() {
   const p = new URLSearchParams({view: S.view, wh: S.wh, policy: S.policy, wait: S.window, week: S.week, day: S.day, lang: S.lang});
+  if(S.tour)p.set("tour","1");
   if (!S.target) p.set("target", "0"); if(S.selTrip>0)p.set("trip",S.selTrip);
   if (document.documentElement.dataset.theme) p.set("theme", document.documentElement.dataset.theme);
   history.replaceState(null, "", "?" + p.toString());
@@ -756,6 +758,7 @@ function applyText() {
   $("skuInput").placeholder = t("f_placeholder");
   $("skuQ").setAttribute("data-tip", t("f_hint"));
   $("foot").textContent = t("foot");
+  $("tourBtn").textContent=S.lang==="en"?"Guided tour":"Recorrido guiado";
   $("context").innerHTML = `<span>${t("context")}</span><button class="lnk" type="button" id="ctxAbout">${t("ctx_link")}</button>`;
   $("ctxAbout").addEventListener("click", () => $("about").showModal());
   $("solveList").innerHTML = t("solve_items").map(x => `<li>${x}</li>`).join("");
@@ -844,5 +847,9 @@ if (Q.get("about") === "1") window.addEventListener("load", () => $("about").sho
 if (!run()) S.window = windowsOf(S.policy)[0] || 1;
 showView(S.view);
 if (S.wh !== window.WH_INDEX.default) { const want = S.wh; S.wh = window.WH_INDEX.default; D = window.WH[S.wh]; mount(); selectWarehouse(want); } else mount();
-window.WO_APP = { state: S, data: () => D, current: currentC };
+window.WO_APP = { state: S, data: () => D, current: currentC, setView: showView, setTourActive(active){S.tour=!!active;syncURL();},
+  selectTourTrip(index){const C=currentC();if(!C||!C.trips.length)return;clearReco(false);S.selTrip=Math.min(index,C.trips.length-1);renderOpsTrip(true);syncURL();},
+  previewRestock(){const C=currentC();if(!C)return;const sku=C.restocks.length?C.restocks[0].sku:0;$("skuInput").value=SKU_NUM[sku];showReco(sku);},
+  clearTourRestock(){if(RECO)clearReco(true);}, stopPlay };
+if(window.SF_TOUR)window.SF_TOUR.init(window.WO_APP);
 })();

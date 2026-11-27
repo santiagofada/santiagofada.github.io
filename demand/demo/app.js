@@ -51,9 +51,11 @@
     const w = q.get("week"); if (w !== null && BT.origins[+w]) S.week = +w;
     document.documentElement.dataset.theme = (q.get("theme") || pref("theme")) === "dark" ? "dark" : "light";
     S.about = q.get("about") === "1";
+    S.tour = q.get("tour") === "1";
   })();
   function syncUrl() {
     const q = new URLSearchParams();
+    if (S.tour) q.set("tour", "1");
     q.set("view", S.view); q.set("h", S.h); q.set("dest", S.dest); q.set("dest2",S.dest2); q.set("sl", S.sl === "cost" ? "cost" : Math.round(S.sl * 100));
     q.set("week", S.week); if(S.sel)q.set("selected",String(S.sel.prod.id));else if(S.selId)q.set("selected",S.selId); if(S.slManual!==null)q.set("manual",Math.round(S.slManual*100));
     if (S.scope === "all") q.set("scope", "all");
@@ -96,6 +98,7 @@
     $("scenarioEditorTitle").textContent = S.lang === "en" ? "Edit demand scenario · promotions and weather" : "Modificar escenario de demanda · promociones y clima";
     $("slQ").setAttribute("data-tip", T.sl_q);
     $("foot").textContent = T.foot;
+    $("tourBtn").textContent = S.lang==="en"?"Guided tour":"Recorrido guiado";
     $("context").innerHTML = `<span>${T.context}</span><button class="lnk" type="button" id="ctxAbout">${T.ctx_link}</button>`;
     $("ctxAbout").onclick = () => $("about").showModal();
     $("solveList").innerHTML = T.solve_items.map(x => `<li>${x}</li>`).join("");
@@ -305,6 +308,7 @@
       const grp = r.conf && r.prod.wholesale && S.dest === "mayorista" ? T.g_wholesale_conf : produced ? T.g_produced : T.g_local;
       if (grp !== lastGroup) { tbody.appendChild(h("tr", "grp", `<td colspan="${showSl ? 7 : 6}">${grp}</td>`)); lastGroup = grp; }
       const tr = h("tr", "row" + (S.sel && S.sel.prod.id === r.prod.id ? " sel" : "")); tr.tabIndex = 0;
+      tr.dataset.product=String(r.prod.id);tr.dataset.prepared=String(produced && !r.conf);
       const tags = (r.conf ? ` <span class="tag est fc">${T.conf_tag}</span>` : "") + (produced && r.prod.lot > 1 && S.dest !== "all" ? ` <span class="tag">${T.lot_tag(r.prod.lot)}</span>` : "");
       tr.innerHTML = `<td class="c1"><div class="pname"><span class="cdot c-${r.prod.cat}"></span>${name(r.prod)}${tags}</div></td>
         <td class="r c2 num" data-l="${T.c_mu}">${fmtInt(r.mu)}</td><td class="r c4 rng">${r.conf ? "—" : fmtInt(r.lo) + "–" + fmtInt(r.hi)}</td>
@@ -705,5 +709,6 @@
   computeTypical();
   renderAll();
   if (S.about) $("about").showModal();
-  window.DP_APP = { state: S, ctx: () => ctx, fc: () => fc, recompute: recompute, plan: plan, buildCsv: buildCsv };
+  window.DP_APP = { state: S, ctx: () => ctx, fc: () => fc, recompute: recompute, plan: plan, buildCsv: buildCsv, setView: showView, setTourActive(active){S.tour=!!active;syncUrl();}, restoreManual(value){S.slManual=value;renderDist();syncUrl();} };
+  if(window.SF_TOUR)window.SF_TOUR.init(window.DP_APP);
 })();

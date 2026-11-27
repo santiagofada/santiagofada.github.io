@@ -1,0 +1,30 @@
+/* Superposición en top layer: también funciona dentro de la ficha modal. */
+.sf-tour[popover]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;color:var(--ink);font:14px/1.45 var(--font-sans);overscroll-behavior:contain;touch-action:none}
+.sf-tour-shade{position:absolute;border:2px solid #fff;border-radius:8px;box-shadow:0 0 0 200vmax rgba(10,17,27,.70);pointer-events:none}
+.sf-tour-shade.full{inset:0;background:rgba(10,17,27,.70);border:0;border-radius:0;box-shadow:none}
+.sf-tour-card{position:absolute;width:min(370px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);padding:16px 18px;box-shadow:0 12px 40px #0005}
+.sf-tour-top,.sf-tour-foot,.sf-tour-nav{display:flex;align-items:center;gap:8px}
+.sf-tour-top{justify-content:space-between;margin-bottom:8px}
+.sf-tour-count{font-size:12px;color:var(--ink-3)}
+.sf-tour-x,.sf-tour-skip{border:0;background:none;color:var(--ink-2);padding:4px;cursor:pointer;font:inherit}
+.sf-tour-x{font-size:22px;line-height:1}
+.sf-tour-card h2{font:600 19px/1.25 var(--font-sans);margin:0 0 8px}
+.sf-tour-card p{font-size:14px;color:var(--ink-2);margin:0}
+.sf-tour-card .sf-tour-note{font-size:12px;color:var(--ink-3);margin-top:8px}
+.sf-tour-foot{justify-content:space-between;flex-wrap:wrap;margin-top:16px}
+.sf-tour-skip{font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.sf-tour-contact{display:inline-block;margin-top:12px;font-weight:600;color:var(--accent)}
+@media(max-width:480px){.sf-tour-card{padding:12px 14px}.sf-tour-card h2{font-size:17px}.sf-tour-card .btn{padding:0 8px}.sf-tour-foot{gap:6px}.sf-tour-nav{gap:6px}}
+
+/* Short transitions reveal the actual navigation instead of jumping between snapshots. */
+.sf-tour[popover]:popover-open{animation:sf-tour-in .18s ease-out both}
+.sf-tour[popover].leaving{animation:sf-tour-out .15s ease-in both;pointer-events:none}
+.sf-tour-card{animation:sf-tour-in .20s ease-out both}
+.sf-tour-product{font-size:12px;font-weight:600;color:var(--accent);margin:0 0 7px;line-height:1.35}
+.sf-tour-trigger{outline:2px solid var(--accent)!important;outline-offset:4px!important;border-radius:3px;background:var(--accent-soft)!important;color:var(--ink)!important}
+@keyframes sf-tour-in{from{opacity:0}to{opacity:1}}
+@keyframes sf-tour-out{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.sf-tour[popover],.sf-tour-card{animation:none!important}}
+
+/* Link the catalog map back to the product examined earlier in the tour. */
+.map .bub.sf-tour-map-example{stroke:var(--accent);stroke-width:3.5px;fill-opacity:1;filter:drop-shadow(0 0 3px var(--accent));}

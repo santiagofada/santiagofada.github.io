@@ -34,10 +34,12 @@
       try { const parsed=JSON.parse(q.get("sim")); if(parsed && typeof parsed==="object" && !Array.isArray(parsed)) S.sim=parsed; } catch (_) {}
     }
     S.about = q.get("about") === "1";
+    S.tour = q.get("tour") === "1";
   })();
   function syncUrl() {
     const q = new URLSearchParams();
     q.set("view", S.view);
+    if (S.tour) q.set("tour", "1");
     if (S.view === "radar") { if (S.rule !== "all") q.set("rule", S.rule); if (S.line !== "all") q.set("line", S.line); }
     if (S.view === "catalog") { q.set("persp", S.persp); if (S.sort !== "total") q.set("sort", S.sort); if (S.line !== "all") q.set("line", S.line); if (S.q) q.set("q", S.q); }
     if (S.view === "plan") q.set("plan", [S.plan.H, S.plan.sl, S.plan.printers, S.plan.hpd, S.plan.avail, S.plan.incoming ? 1 : 0].join(":"));
@@ -76,6 +78,7 @@
     document.querySelectorAll("[data-t]").forEach(e => { const v = T[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
     document.querySelectorAll(".tabs button").forEach(b => b.textContent = T["nav_" + b.dataset.view]);
     $("foot").textContent = T.foot;
+    $("tourBtn").textContent = S.lang === "en" ? "Guided tour" : "Recorrido guiado";
     $("brandSub").textContent = T.company_sub(fmtDMY(META.ref_date));
     $("search").placeholder = T.search;
     $("methodList").innerHTML = T.m_items.map(x => `<li>${x}</li>`).join("");
@@ -666,5 +669,6 @@
   setView(S.view);
   if (S.product) openSheet(S.product, {sim:S.sim});
   if (S.about) $("about").showModal();
-  window.MR_APP = { state: S, ctx: () => ctx, metrics: () => M, opps: () => O, summary: () => SUM, plan: () => plan, openSheet: openSheet, setView: setView, compute: compute, csv: CSV };
+  window.MR_APP = { state: S, ctx: () => ctx, metrics: () => M, opps: () => O, summary: () => SUM, plan: () => plan, openSheet: openSheet, setView: setView, compute: compute, csv: CSV, setTourActive(active) { S.tour = !!active; syncUrl(); } };
+  if (window.MR_TOUR) window.MR_TOUR.init(window.MR_APP);
 })();
